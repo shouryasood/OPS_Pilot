@@ -22,6 +22,60 @@
 
 ------------------------------------------------------------------------
 
+## Diagram color key
+
+The diagrams share the Material Design palette used in `README.md`.
+
+| Category | Material colors | Diagram class |
+|---|---|---|
+| People and interfaces | Blue 50 `#E3F2FD` / Blue 700 `#1976D2` | `people` |
+| OpsPilot platform and domain | Indigo 50 `#E8EAF6` / Indigo 700 `#3949AB` | `platform` |
+| AI and MCP tools | Purple 50 `#F3E5F5` / Purple 700 `#7B1FA2` | `ai` |
+| Observability and evaluation | Orange 50 `#FFF3E0` / Orange 700 `#F57C00` | `observability` |
+| Data and persistence | Green 50 `#E8F5E9` / Green 700 `#388E3C` | `data` |
+| Security and human approval | Red 50 `#FFEBEE` / Red 700 `#D32F2F` | `safety` |
+| Infrastructure and external systems | Blue Grey 50 `#ECEFF1` / Blue Grey 700 `#455A64` | `infrastructure` |
+
+## Build roadmap at a glance
+
+Follow this sequence from the local foundation through the tested release.
+Each box uses the shared category colors above.
+
+``` mermaid
+flowchart LR
+    Prereqs["01 · Workstation prerequisites"] --> Cluster["02 · kind and namespaces"]
+    Cluster --> Sample["03 · Payment sample app"]
+    Sample --> Observe["04 · Metrics, logs, alerts"]
+    Observe --> Scenarios["05 · Failure simulations"]
+    Scenarios --> Backend["06–07 · Incident API and alert intake"]
+    Backend --> Claude["08 · Claude investigation"]
+    Claude --> MCP["09 · Validated MCP tools"]
+    MCP --> Runbooks["10 · Runbooks and deploy correlation"]
+    Runbooks --> Approvals["11 · Human-approved remediation"]
+    Approvals --> UI["12 · Incident UI"]
+    UI --> Evaluation["13 · Tests and AI evaluation"]
+    Evaluation --> Security["14 · Security hardening"]
+    Security --> CI["15 · CI and release"]
+    CI --> Docs["16–17 · Docs and release acceptance"]
+
+    classDef people fill:#E3F2FD,stroke:#1976D2,color:#0D47A1
+    classDef platform fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef ai fill:#F3E5F5,stroke:#7B1FA2,color:#4A148C
+    classDef observability fill:#FFF3E0,stroke:#F57C00,color:#E65100
+    classDef data fill:#E8F5E9,stroke:#388E3C,color:#1B5E20
+    classDef safety fill:#FFEBEE,stroke:#D32F2F,color:#B71C1C
+    classDef infrastructure fill:#ECEFF1,stroke:#455A64,color:#263238
+    class Prereqs,Cluster infrastructure
+    class Sample,Scenarios,Backend,Runbooks platform
+    class Observe,Evaluation observability
+    class Claude,MCP ai
+    class Approvals,Security safety
+    class UI,Docs people
+    class CI infrastructure
+```
+
+------------------------------------------------------------------------
+
 # 0. Project governance
 
 -   [ ] Confirm repository name and public/private visibility.
