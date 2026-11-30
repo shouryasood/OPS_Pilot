@@ -1,0 +1,671 @@
+# OpsPilot --- Project TODO and Implementation Tracker
+
+> Purpose: execution checklist for building OpsPilot from an empty
+> repository to a tested local release.
+>
+> Status legend: `[ ]` Not started · `[x]` Completed · `[~]` In progress
+> · `[!]` Blocked
+>
+> Do not mark a task complete until its acceptance criteria have been
+> verified. This file is a plan, not a statement that the features
+> already exist.
+
+## Project metadata
+
+-   **Project:** OpsPilot --- AI-Powered SRE Incident Response Platform
+-   **Objective:** Production-minded local implementation
+-   **Initial environment:** Windows / WSL2 / Docker Desktop / kind
+-   **AI provider:** Anthropic Claude API
+-   **Primary language:** Python
+-   **Frontend:** React + TypeScript
+-   **Target first release:** v0.1 infrastructure foundation
+
+------------------------------------------------------------------------
+
+# 0. Project governance
+
+-   [ ] Confirm repository name and public/private visibility.
+-   [ ] Add project description and topics to GitHub.
+-   [ ] Select and add an open-source license.
+-   [ ] Add `CONTRIBUTING.md`.
+-   [ ] Add `SECURITY.md`.
+-   [ ] Add `CHANGELOG.md`.
+-   [ ] Add issue templates.
+-   [ ] Add pull request template.
+-   [ ] Define branch protection for `main`.
+-   [ ] Require CI checks before merge.
+-   [ ] Create labels for `bug`, `feature`, `security`, `documentation`,
+    `infrastructure`, `ai-evaluation` and `good-first-issue`.
+-   [ ] Create GitHub milestones for v0.1 through v1.0.
+
+**Acceptance criteria:** Repository governance files exist, contribution
+expectations are documented and `main` is protected.
+
+# 1. Local development environment
+
+## 1.1 Workstation prerequisites
+
+-   [ ] Install or update WSL2.
+-   [ ] Install Docker Desktop.
+-   [ ] Enable Docker Desktop WSL2 engine.
+-   [ ] Verify Docker daemon is running.
+-   [ ] Install Git.
+-   [ ] Install GitHub CLI.
+-   [ ] Install Python 3.12+.
+-   [ ] Install Node.js LTS.
+-   [ ] Install kubectl.
+-   [ ] Install kind.
+-   [ ] Install Helm.
+-   [ ] Install VS Code.
+-   [ ] Verify all executable versions.
+-   [ ] Confirm adequate CPU, memory and disk capacity.
+
+**Acceptance criteria:** Docker can run `hello-world`; all required CLI
+tools return versions; Kubernetes tooling can communicate with a
+cluster.
+
+## 1.2 Repository initialization
+
+-   [ ] Create `opspilot-ai-sre-platform` on GitHub.
+-   [ ] Clone or initialize the local repository.
+-   [ ] Create the root README.
+-   [ ] Create `.gitignore`.
+-   [ ] Create `.env.example`.
+-   [ ] Create initial `docs/` directories.
+-   [ ] Create `backend/`, `frontend/`, `mcp-servers/`,
+    `infrastructure/`, `sample-app/`, `scenarios/` and `scripts/`.
+-   [ ] Configure Git username and email.
+-   [ ] Create initial commit.
+-   [ ] Push initial commit to GitHub.
+-   [ ] Confirm no secrets or local state were committed.
+
+**Acceptance criteria:** A clean clone contains the initial structure
+and no local credentials.
+
+# 2. Kubernetes foundation
+
+## 2.1 kind cluster
+
+-   [ ] Create `infrastructure/kind/cluster.yaml`.
+-   [ ] Configure one control-plane node.
+-   [ ] Configure one worker node.
+-   [ ] Configure required local port mappings.
+-   [ ] Create the `opspilot` kind cluster.
+-   [ ] Verify both nodes become `Ready`.
+-   [ ] Verify current kubectl context is `kind-opspilot`.
+-   [ ] Document cluster deletion and recreation.
+-   [ ] Test cluster recreation from a clean state.
+
+## 2.2 Namespaces and policies
+
+-   [ ] Create `opspilot` namespace.
+-   [ ] Create `monitoring` namespace.
+-   [ ] Create `data` namespace.
+-   [ ] Create `demo-app` namespace.
+-   [ ] Add common labels.
+-   [ ] Define ServiceAccounts.
+-   [ ] Define least-privilege RBAC.
+-   [ ] Add default-deny NetworkPolicies where supported.
+-   [ ] Verify service-to-service connectivity requirements.
+-   [ ] Document namespace ownership and boundaries.
+
+**Acceptance criteria:** Cluster creation is reproducible; all
+namespaces exist; no application requires cluster-admin.
+
+# 3. Sample payment application
+
+## 3.1 Application implementation
+
+-   [ ] Create Python FastAPI sample application.
+-   [ ] Implement `GET /health`.
+-   [ ] Implement `GET /ready`.
+-   [ ] Implement `GET /metrics`.
+-   [ ] Implement `POST /payments`.
+-   [ ] Add request IDs.
+-   [ ] Add structured JSON logs.
+-   [ ] Add request latency instrumentation.
+-   [ ] Add request count and HTTP status metrics.
+-   [ ] Add configurable database dependency.
+-   [ ] Add deterministic test mode.
+-   [ ] Add graceful shutdown.
+-   [ ] Add unit tests.
+-   [ ] Add API tests.
+
+## 3.2 Containerization
+
+-   [ ] Create sample-app Dockerfile.
+-   [ ] Use a pinned base image.
+-   [ ] Run as non-root.
+-   [ ] Add health-check behavior.
+-   [ ] Build image locally.
+-   [ ] Scan image with Trivy.
+-   [ ] Load image into kind.
+-   [ ] Verify image is available to Kubernetes.
+
+## 3.3 Kubernetes deployment
+
+-   [ ] Create Deployment manifest.
+-   [ ] Create Service manifest.
+-   [ ] Configure readiness probe.
+-   [ ] Configure liveness probe.
+-   [ ] Set resource requests.
+-   [ ] Set resource limits.
+-   [ ] Configure environment variables.
+-   [ ] Configure ServiceMonitor or scrape annotations.
+-   [ ] Deploy to `demo-app`.
+-   [ ] Verify pod readiness.
+-   [ ] Test service access.
+-   [ ] Document deployment and rollback.
+
+**Acceptance criteria:** Payment service runs in kind, responds to
+health checks and exposes application metrics.
+
+# 4. Observability stack
+
+## 4.1 Prometheus and Alertmanager
+
+-   [ ] Pin kube-prometheus-stack chart version.
+-   [ ] Add Helm repository.
+-   [ ] Create local Helm values file.
+-   [ ] Install kube-prometheus-stack.
+-   [ ] Verify Prometheus pod readiness.
+-   [ ] Verify Alertmanager pod readiness.
+-   [ ] Verify Grafana pod readiness.
+-   [ ] Configure payment-service scraping.
+-   [ ] Verify application metrics appear in Prometheus.
+-   [ ] Create HTTP 5xx alert rule.
+-   [ ] Create high-latency alert rule.
+-   [ ] Create pod restart alert rule.
+-   [ ] Configure Alertmanager receiver.
+-   [ ] Test webhook delivery.
+-   [ ] Document alert labels and annotations.
+
+## 4.2 Loki and log collection
+
+-   [ ] Pin Loki chart version.
+-   [ ] Configure local single-binary/monolithic deployment.
+-   [ ] Deploy Loki.
+-   [ ] Deploy Grafana Alloy.
+-   [ ] Configure Kubernetes container log discovery.
+-   [ ] Configure log forwarding to Loki.
+-   [ ] Verify payment-service logs in Loki.
+-   [ ] Add structured log fields.
+-   [ ] Configure retention appropriate for local development.
+-   [ ] Test Loki unavailability behavior.
+
+## 4.3 Grafana dashboards
+
+-   [ ] Configure Prometheus data source.
+-   [ ] Configure Loki data source.
+-   [ ] Create payment-service overview dashboard.
+-   [ ] Add request rate panel.
+-   [ ] Add HTTP error rate panel.
+-   [ ] Add p95 and p99 latency panels.
+-   [ ] Add CPU and memory panels.
+-   [ ] Add pod restart panel.
+-   [ ] Export dashboards as JSON.
+-   [ ] Store dashboard JSON in Git.
+
+**Acceptance criteria:** Metrics and logs are queryable; alert rules
+fire from real sample-app behavior; dashboards can be recreated from
+version-controlled files.
+
+# 5. Failure simulation
+
+-   [ ] Create CrashLoopBackOff scenario.
+-   [ ] Create CPU saturation scenario.
+-   [ ] Create memory growth scenario.
+-   [ ] Create database timeout scenario.
+-   [ ] Create high-latency scenario.
+-   [ ] Create bad deployment scenario.
+-   [ ] Create ImagePullBackOff scenario.
+-   [ ] Create replica shortage scenario.
+-   [ ] Add safe cleanup/reset scripts.
+-   [ ] Document expected telemetry for each scenario.
+-   [ ] Document expected alerts for each scenario.
+-   [ ] Verify no scenario affects the host or unrelated namespaces.
+
+**Acceptance criteria:** Each scenario can be triggered and reset
+repeatedly; the expected metric, log or event evidence is visible.
+
+# 6. Backend foundation
+
+## 6.1 FastAPI service
+
+-   [ ] Create backend `pyproject.toml`.
+-   [ ] Create Python virtual environment.
+-   [ ] Add FastAPI application entrypoint.
+-   [ ] Add configuration validation.
+-   [ ] Add structured logging.
+-   [ ] Add request ID middleware.
+-   [ ] Add exception handling.
+-   [ ] Add liveness endpoint.
+-   [ ] Add readiness endpoint.
+-   [ ] Add OpenAPI metadata.
+-   [ ] Add CORS policy for local frontend.
+-   [ ] Add API tests.
+-   [ ] Add Dockerfile.
+
+## 6.2 Database and queue
+
+-   [ ] Deploy PostgreSQL.
+-   [ ] Configure persistent volume for local use.
+-   [ ] Create application database and restricted user.
+-   [ ] Add SQLAlchemy.
+-   [ ] Add Alembic migrations.
+-   [ ] Create Redis deployment.
+-   [ ] Configure background worker.
+-   [ ] Add database health checks.
+-   [ ] Add connection pool limits.
+-   [ ] Test database restart.
+-   [ ] Test worker restart.
+
+## 6.3 Incident domain
+
+-   [ ] Create incident model.
+-   [ ] Create alert model.
+-   [ ] Create investigation model.
+-   [ ] Create evidence model.
+-   [ ] Create root-cause hypothesis model.
+-   [ ] Create remediation plan model.
+-   [ ] Create approval model.
+-   [ ] Create execution model.
+-   [ ] Create audit event model.
+-   [ ] Add indexes and constraints.
+-   [ ] Add incident lifecycle state machine.
+-   [ ] Add transition validation.
+-   [ ] Add alert deduplication.
+-   [ ] Add idempotency constraints.
+-   [ ] Add database migration tests.
+
+**Acceptance criteria:** API can persist, retrieve, deduplicate and
+transition incidents without AI integration.
+
+# 7. Alertmanager integration
+
+-   [ ] Define webhook request schema.
+-   [ ] Validate Alertmanager payload.
+-   [ ] Normalize labels and annotations.
+-   [ ] Calculate stable deduplication key.
+-   [ ] Persist incoming alert.
+-   [ ] Create or update incident.
+-   [ ] Enqueue investigation task.
+-   [ ] Return a valid response quickly.
+-   [ ] Handle duplicate webhook delivery.
+-   [ ] Handle malformed payload.
+-   [ ] Handle database/queue failure safely.
+-   [ ] Add webhook integration tests.
+
+**Acceptance criteria:** A real Alertmanager notification creates one
+durable incident; duplicate delivery does not create duplicate
+incidents.
+
+# 8. Claude integration
+
+## 8.1 API client
+
+-   [ ] Obtain Anthropic API access.
+-   [ ] Store API key in local secret configuration.
+-   [ ] Add Anthropic Python SDK.
+-   [ ] Make model ID configurable.
+-   [ ] Add API timeout.
+-   [ ] Add retry policy for transient errors.
+-   [ ] Handle rate limits.
+-   [ ] Track token usage.
+-   [ ] Estimate cost per investigation.
+-   [ ] Add per-incident cost ceiling.
+-   [ ] Redact secrets before model transmission.
+-   [ ] Add mocked Claude tests.
+
+## 8.2 Investigation orchestration
+
+-   [ ] Create versioned SRE system prompt.
+-   [ ] Define investigation context schema.
+-   [ ] Define allowed tool schemas.
+-   [ ] Implement bounded tool-use loop.
+-   [ ] Validate every tool request.
+-   [ ] Enforce maximum turns.
+-   [ ] Enforce maximum tool calls.
+-   [ ] Enforce wall-clock timeout.
+-   [ ] Persist tool-call audit events.
+-   [ ] Preserve partial evidence.
+-   [ ] Validate final report schema.
+-   [ ] Reject malformed output.
+-   [ ] Add prompt-injection test cases.
+-   [ ] Record model and prompt versions.
+
+## 8.3 Structured RCA
+
+-   [ ] Define evidence schema.
+-   [ ] Define observation schema.
+-   [ ] Define hypothesis schema.
+-   [ ] Define confidence enum.
+-   [ ] Define alternative explanation schema.
+-   [ ] Require evidence references for factual claims.
+-   [ ] Add missing-information field.
+-   [ ] Add report validation.
+-   [ ] Add RCA evaluation dataset.
+
+**Acceptance criteria:** Claude can investigate a known failure using
+read-only tools and return a validated, evidence-linked report.
+
+# 9. MCP integrations
+
+## 9.1 Kubernetes MCP
+
+-   [ ] Add MCP SDK.
+-   [ ] Implement local MCP server.
+-   [ ] Implement pod status tool.
+-   [ ] Implement deployment status tool.
+-   [ ] Implement Kubernetes events tool.
+-   [ ] Implement container log tool.
+-   [ ] Implement node health tool.
+-   [ ] Validate namespaces against allowlist.
+-   [ ] Limit result size and execution time.
+-   [ ] Configure read-only RBAC.
+-   [ ] Add tool contract tests.
+
+## 9.2 Observability MCP
+
+-   [ ] Implement Prometheus query tool.
+-   [ ] Validate query parameters.
+-   [ ] Restrict query time windows.
+-   [ ] Limit returned series and data points.
+-   [ ] Implement Loki search tool.
+-   [ ] Restrict log time windows.
+-   [ ] Limit returned lines and bytes.
+-   [ ] Implement active alert tool.
+-   [ ] Add integration tests.
+
+## 9.3 Deployment MCP
+
+-   [ ] Configure GitHub App or appropriately scoped token.
+-   [ ] Implement workflow history tool.
+-   [ ] Implement release metadata tool.
+-   [ ] Implement commit metadata tool.
+-   [ ] Restrict repository access.
+-   [ ] Avoid write permissions in MVP.
+-   [ ] Add API rate-limit handling.
+-   [ ] Add mocked integration tests.
+
+## 9.4 MCP client manager
+
+-   [ ] Implement local MCP client lifecycle.
+-   [ ] Configure STDIO process connections.
+-   [ ] Add startup and shutdown handling.
+-   [ ] Add connection timeouts.
+-   [ ] Add server health checks.
+-   [ ] Map MCP tools to internal authorization policies.
+-   [ ] Validate outputs before returning to Claude.
+-   [ ] Test server crash and reconnect behavior.
+
+**Acceptance criteria:** Claude can request authorized diagnostic tools
+through OpsPilot, and every call is validated and audited.
+
+# 10. Runbook intelligence and deployment correlation
+
+-   [ ] Create runbook format and metadata schema.
+-   [ ] Add initial CrashLoopBackOff runbook.
+-   [ ] Add high-CPU runbook.
+-   [ ] Add memory pressure runbook.
+-   [ ] Add database timeout runbook.
+-   [ ] Add high-latency runbook.
+-   [ ] Implement runbook ingestion.
+-   [ ] Implement retrieval by service and symptom.
+-   [ ] Add semantic search only when needed.
+-   [ ] Add pgvector if selected.
+-   [ ] Record runbook version and source.
+-   [ ] Implement GitHub deployment correlation.
+-   [ ] Correlate deployment timestamp with incident onset.
+-   [ ] Show correlation as a hypothesis, not proof.
+-   [ ] Add retrieval and correlation tests.
+
+**Acceptance criteria:** Investigation includes relevant runbook
+guidance and recent deployment metadata when available.
+
+# 11. Remediation and approvals
+
+## 11.1 Planner
+
+-   [ ] Define typed remediation action model.
+-   [ ] Define action allowlist.
+-   [ ] Define target namespace allowlist.
+-   [ ] Define parameter bounds.
+-   [ ] Define preconditions.
+-   [ ] Define rollback or recovery considerations.
+-   [ ] Reject arbitrary shell commands.
+-   [ ] Reject arbitrary manifest input.
+-   [ ] Store proposal payload hash.
+
+## 11.2 Approval controller
+
+-   [ ] Require authenticated approver.
+-   [ ] Check approver role.
+-   [ ] Bind approval to exact action payload.
+-   [ ] Add approval expiry.
+-   [ ] Support rejection.
+-   [ ] Support revocation.
+-   [ ] Prevent self-approval by AI.
+-   [ ] Invalidate approval when proposal changes.
+-   [ ] Add concurrent approval tests.
+
+## 11.3 Executor and verification
+
+-   [ ] Keep remediation disabled by default.
+-   [ ] Create separate executor identity.
+-   [ ] Grant only narrow Kubernetes permissions.
+-   [ ] Revalidate approval immediately before execution.
+-   [ ] Revalidate incident state.
+-   [ ] Revalidate target and preconditions.
+-   [ ] Implement idempotency key.
+-   [ ] Implement execution timeout.
+-   [ ] Record before/after state where safe.
+-   [ ] Implement one low-risk action in test environment.
+-   [ ] Verify application health after action.
+-   [ ] Record execution and verification results.
+-   [ ] Test expired approval.
+-   [ ] Test duplicate execution request.
+-   [ ] Test executor failure.
+
+**Acceptance criteria:** No write action can execute without an
+unexpired approval bound to the exact validated proposal.
+
+# 12. Frontend
+
+-   [ ] Initialize React and TypeScript.
+-   [ ] Add routing.
+-   [ ] Add API client.
+-   [ ] Add authentication boundary.
+-   [ ] Build incident list page.
+-   [ ] Add severity and status filters.
+-   [ ] Build incident detail page.
+-   [ ] Display incident timeline.
+-   [ ] Display evidence with source and timestamps.
+-   [ ] Display RCA hypotheses and confidence.
+-   [ ] Display alternative explanations.
+-   [ ] Build remediation review page.
+-   [ ] Build approval/rejection controls.
+-   [ ] Display execution status.
+-   [ ] Build postmortem view.
+-   [ ] Add loading, empty and error states.
+-   [ ] Add accessibility checks.
+-   [ ] Add component tests.
+-   [ ] Add Playwright E2E tests.
+
+**Acceptance criteria:** An engineer can follow an incident from
+detection through investigation, approval and verification in the UI.
+
+# 13. Testing and evaluation
+
+## 13.1 Software tests
+
+-   [ ] Unit tests for incident lifecycle.
+-   [ ] Unit tests for deduplication.
+-   [ ] Unit tests for tool authorization.
+-   [ ] Unit tests for approval validation.
+-   [ ] API tests for all critical endpoints.
+-   [ ] Database migration tests.
+-   [ ] MCP contract tests.
+-   [ ] Kubernetes integration tests.
+-   [ ] Alertmanager webhook tests.
+-   [ ] Frontend component tests.
+-   [ ] Full incident E2E test.
+
+## 13.2 AI evaluation
+
+-   [ ] Create versioned incident dataset.
+-   [ ] Record expected root cause per scenario.
+-   [ ] Record expected evidence per scenario.
+-   [ ] Record allowed tools per scenario.
+-   [ ] Record safe recommendations per scenario.
+-   [ ] Measure top-1 RCA accuracy.
+-   [ ] Measure evidence correctness.
+-   [ ] Measure unsupported factual claims.
+-   [ ] Measure tool selection accuracy.
+-   [ ] Measure investigation completion rate.
+-   [ ] Measure token and cost per incident.
+-   [ ] Measure latency per investigation.
+-   [ ] Test prompt injection.
+-   [ ] Test missing telemetry.
+-   [ ] Test conflicting evidence.
+-   [ ] Publish evaluation report.
+
+## 13.3 Resilience tests
+
+-   [ ] Simulate Claude API timeout.
+-   [ ] Simulate Claude API rate limit.
+-   [ ] Stop an MCP server.
+-   [ ] Stop Prometheus.
+-   [ ] Stop Loki.
+-   [ ] Restart PostgreSQL.
+-   [ ] Restart worker during investigation.
+-   [ ] Deliver duplicate alert.
+-   [ ] Expire an approval.
+-   [ ] Force remediation timeout.
+-   [ ] Force failed recovery verification.
+-   [ ] Confirm partial state and audit history are retained.
+
+# 14. Security and hardening
+
+-   [ ] Add authentication.
+-   [ ] Add server-side RBAC.
+-   [ ] Separate read and write identities.
+-   [ ] Restrict Kubernetes RBAC.
+-   [ ] Add NetworkPolicies.
+-   [ ] Run containers as non-root.
+-   [ ] Drop unnecessary capabilities.
+-   [ ] Scan container images.
+-   [ ] Scan dependencies.
+-   [ ] Scan IaC and Kubernetes manifests.
+-   [ ] Add secret scanning.
+-   [ ] Redact sensitive log fields.
+-   [ ] Add API rate limiting.
+-   [ ] Add request size limits.
+-   [ ] Add audit retention policy.
+-   [ ] Add backup and restore procedure.
+-   [ ] Write threat model.
+-   [ ] Review AI prompt-injection defenses.
+-   [ ] Verify no production write path is enabled by default.
+
+# 15. CI/CD and release
+
+-   [ ] Create backend CI workflow.
+-   [ ] Create frontend CI workflow.
+-   [ ] Add Ruff checks.
+-   [ ] Add type checking.
+-   [ ] Add Pytest.
+-   [ ] Add frontend lint and tests.
+-   [ ] Add dependency scanning.
+-   [ ] Add secret scanning.
+-   [ ] Add Docker build.
+-   [ ] Add Trivy image scan.
+-   [ ] Add Helm lint.
+-   [ ] Add Kubernetes schema validation.
+-   [ ] Add integration test job.
+-   [ ] Publish versioned images.
+-   [ ] Add release tagging.
+-   [ ] Add release notes.
+-   [ ] Test clean installation from a fresh clone.
+
+# 16. Documentation and portfolio quality
+
+-   [ ] Complete README.
+-   [ ] Add HLD diagram.
+-   [ ] Add LLD and sequence diagrams.
+-   [ ] Add data model documentation.
+-   [ ] Add API documentation.
+-   [ ] Add local setup guide.
+-   [ ] Add troubleshooting guide.
+-   [ ] Add security architecture.
+-   [ ] Add ADRs.
+-   [ ] Add runbooks.
+-   [ ] Add failure simulation guide.
+-   [ ] Add AI evaluation methodology.
+-   [ ] Add screenshots.
+-   [ ] Record 3--5 minute demo.
+-   [ ] Add roadmap and known limitations.
+-   [ ] Verify all documentation matches implemented behavior.
+
+# 17. Release acceptance
+
+## v0.1 --- Infrastructure foundation
+
+-   [ ] Repository initialized.
+-   [ ] kind cluster reproducible.
+-   [ ] Sample payment service deployed.
+-   [ ] Prometheus collecting metrics.
+-   [ ] Loki collecting logs.
+-   [ ] Grafana dashboards available.
+-   [ ] Alertmanager sends a test alert.
+
+## v0.2 --- Incident management
+
+-   [ ] FastAPI running.
+-   [ ] PostgreSQL schema migrated.
+-   [ ] Alert webhook working.
+-   [ ] Incident deduplication working.
+-   [ ] Incident lifecycle enforced.
+
+## v0.3 --- AI investigation
+
+-   [ ] Claude API integration working.
+-   [ ] Read-only tool-use loop working.
+-   [ ] MCP integrations working.
+-   [ ] Structured evidence-backed report persisted.
+
+## v0.4 --- Controlled remediation
+
+-   [ ] Remediation plan generated.
+-   [ ] Human approval enforced.
+-   [ ] Restricted executor implemented.
+-   [ ] Verification and audit working.
+
+## v1.0 --- Complete local release
+
+-   [ ] Frontend complete.
+-   [ ] Failure scenarios repeatable.
+-   [ ] Evaluation report published.
+-   [ ] Security checks pass.
+-   [ ] Clean setup documented.
+-   [ ] End-to-end demo recorded.
+-   [ ] Known limitations documented.
+
+------------------------------------------------------------------------
+
+# Current execution focus
+
+**Do not attempt all phases simultaneously.**
+
+Start with these tasks:
+
+1.  [ ] Verify local prerequisites.
+2.  [ ] Create the GitHub repository.
+3.  [ ] Initialize the directory structure.
+4.  [ ] Create the kind cluster.
+5.  [ ] Verify two nodes are Ready.
+6.  [ ] Create the four namespaces.
+7.  [ ] Add and update Helm repositories.
+
+**Next milestone:** Build and deploy the sample payment-service before
+introducing Claude. OpsPilot needs a real, observable system to
+investigate.
