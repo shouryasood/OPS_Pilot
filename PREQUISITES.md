@@ -103,7 +103,7 @@ Use official Linux install instructions for Linux builds of kubectl, kind, and H
 Repository path from Ubuntu/WSL:
 
 ```bash
-cd "/mnt/c/Users/shour/OneDrive/Desktop/New folder/OPS_Pilot"
+cd "/mnt/[YOUR_PATH]/OPS_Pilot"
 ```
 
 ## Needed in later phases
