@@ -1,0 +1,159 @@
+# OpsPilot prerequisites
+
+This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
+
+> This repo currently contains project docs and starter folders; application code and cluster manifests still need to be implemented. Run deploy commands only after their referenced files exist.
+
+## Machine requirements
+
+- Windows 11 64-bit or a currently supported Windows 10 release.
+- Hardware virtualization enabled in BIOS/UEFI.
+- WSL 2 with Ubuntu (recommended).
+- Recommended for the full stack: 8 CPU cores, 16 GB RAM, and 40–60 GB free disk.
+- Docker Desktop using its WSL 2 engine.
+
+Docker Desktop currently requires WSL 2.1.5 or later and at least 8 GB RAM on Windows. OpsPilot’s full local stack needs more headroom. Review the current [Docker Windows requirements](https://docs.docker.com/desktop/setup/install/windows-install/).
+
+## Required for v0.1
+
+| Tool | Purpose |
+|---|---|
+| Git | Existing OPS_Pilot repository |
+| Docker Desktop and CLI | Build images and run kind |
+| kubectl | Apply manifests and inspect cluster |
+| kind | Local Kubernetes |
+| Helm | Install Prometheus, Grafana, Alertmanager, Loki, and Alloy |
+| Python 3.12+ | FastAPI payment sample |
+
+The last workstation check found Git, Python 3.14, and kubectl. Docker, kind, and Helm were missing. Python 3.14 satisfies the README’s >=3.12 requirement; use Python 3.12 if a chosen dependency does not support 3.14.
+
+## Install on Windows
+
+In elevated PowerShell, install WSL if missing, then restart when prompted:
+
+```powershell
+wsl --install
+```
+
+After restart:
+
+```powershell
+wsl --update; wsl --status; wsl --list --verbose
+```
+
+Install each package separately so you can handle any prompt/reboot before continuing:
+
+```powershell
+winget install --id Docker.DockerDesktop --exact
+winget install --id Kubernetes.kubectl --exact
+winget install --id Kubernetes.kind --exact
+winget install --id Helm.Helm --exact
+```
+
+Start Docker Desktop, select the WSL 2 engine, and enable integration for your Ubuntu distribution. Docker Desktop shows its subscription terms when first opened; review and accept them yourself if they apply to your use.
+
+Python is already installed here. If your active Python is below 3.12:
+
+```powershell
+winget install --id Python.Python.3.12 --exact
+```
+
+GitHub CLI is optional; install it only for GitHub administration:
+
+```powershell
+winget install --id GitHub.cli --exact
+```
+
+Install Node.js LTS when starting the React frontend phase:
+
+```powershell
+winget install --id OpenJS.NodeJS.LTS --exact
+```
+
+Reopen PowerShell after installation to refresh PATH.
+
+## Verify Windows tools
+
+```powershell
+git --version; python --version; kubectl version --client; kind version; helm version; docker version; wsl --status
+```
+
+Start Docker Desktop, then verify the daemon and image execution:
+
+```powershell
+docker info; docker run --rm hello-world
+```
+
+One-line tool inventory:
+
+```powershell
+'git','python','kubectl','docker','kind','helm','node','gh' | ForEach-Object { $c=Get-Command $_ -ErrorAction SilentlyContinue; if($c){"$_ : $($c.Source)"}else{"$_ : missing"} }
+```
+
+## Bash / WSL
+
+Keep Docker Desktop on Windows and enable its WSL integration. Do not install a second Docker daemon inside Ubuntu. Confirm the integrated CLI works:
+
+```bash
+docker version && docker run --rm hello-world
+```
+
+Use official Linux install instructions for Linux builds of kubectl, kind, and Helm, or run cluster administration in PowerShell. Do not mix Windows and Linux Python virtual environments.
+
+Repository path from Ubuntu/WSL:
+
+```bash
+cd "/mnt/c/Users/shour/OneDrive/Desktop/New folder/OPS_Pilot"
+```
+
+## Needed in later phases
+
+| Tool / account | Needed when |
+|---|---|
+| Node.js LTS and npm | React frontend |
+| Anthropic API account/key | Claude integration |
+| GitHub CLI | Optional GitHub administration |
+| Trivy | Image scanning |
+| kubeconform / Checkov | Kubernetes and IaC validation |
+
+Create an Anthropic API key only for the Claude phase. Keep it in a local ignored .env file or secret store; never commit it. Redact sensitive incident evidence before sending it to Claude’s external API.
+
+## Starter directories
+
+Create only what the active phase needs; the README advises against empty placeholder packages.
+
+```text
+docs/architecture
+docs/operations/runbooks
+infrastructure/kind
+infrastructure/helm
+infrastructure/monitoring
+sample-app/app
+sample-app/k8s
+scenarios/database-timeout
+scripts
+```
+
+PowerShell one-liner from the repository root:
+
+```powershell
+@('docs/architecture','docs/operations/runbooks','infrastructure/kind','infrastructure/helm','infrastructure/monitoring','sample-app/app','sample-app/k8s','scenarios/database-timeout','scripts') | ForEach-Object { New-Item -ItemType Directory -Force $_ | Out-Null }
+```
+
+Bash one-liner:
+
+```bash
+mkdir -p docs/{architecture,operations/runbooks} infrastructure/{kind,helm,monitoring} sample-app/{app,k8s} scenarios/database-timeout scripts
+```
+
+## Official references
+
+- [WSL setup](https://learn.microsoft.com/windows/wsl/install)
+- [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
+- [kind quick start and Windows install](https://kind.sigs.k8s.io/docs/user/quick-start/)
+- [kubectl for Windows](https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/)
+- [Helm installation](https://helm.sh/docs/intro/install/)
+- [Python for Windows](https://www.python.org/downloads/windows/)
+- [Node.js downloads](https://nodejs.org/en/download)
+
+Recheck vendor docs when setting up a new machine because supported versions and installers can change.
