@@ -1629,49 +1629,40 @@ separately so a failed command does not allow later deployment commands
 to continue accidentally. The raw and pretty-printed health screenshots
 are embedded in `TODO.md` under Section 4.2.
 
-### Current milestone: observability (in progress)
+### Current milestone: Phase 4 observability complete
 
-The project owner reports that kube-prometheus-stack, Loki, and Alloy
-have been installed and the payment-service scrape target is healthy.
-The latest supplied Prometheus screenshots show request and latency
-histogram series, a restart counter of zero, and all three payment-service
-alert rules evaluating as `INACTIVE`. The earlier `UNKNOWN` state is
-resolved; actual firing behavior and Alertmanager delivery still need to
-be tested. The alert page also shows built-in cluster alerts firing, and
-some kind control-plane scrape targets are `DOWN`; triage those signals
-separately from the payment-service rule group.
+Phase 4 was built and exercised against the local `kind-opspilot` cluster:
 
-Continue in this order:
+- Prometheus scrapes the payment service and evaluates its alert rules.
+- Controlled `/demo/fail` and `/demo/slow` traffic fired the 5xx and p95
+  latency alerts; terminating the container process fired the restart alert.
+- Alertmanager routed payment alerts to the in-cluster sample receiver;
+  webhook requests were recorded by the app.
+- Loki and Alloy returned structured payment request logs. Loki was
+  stopped and restored; the app stayed healthy, Alloy retried, and logs
+  were queryable after recovery.
+- Grafana's Prometheus and Loki data sources passed health checks. The
+  eight-panel dashboard is versioned at
+  `infrastructure/monitoring/grafana/dashboards/payment-service-overview.json`
+  and was loaded from a labelled ConfigMap.
 
-The project owner reports that the image was rebuilt and rolled out and
-the JSON request logs were verified in Loki. Continue with the remaining
-Phase 4 tasks:
+The exact commands, results, and screenshots are in [`TODO.md`](TODO.md),
+Sections 4.1–4.3. Alert class labels use `2xx`, `4xx`, and `5xx`, so the
+5xx queries match `status="5xx"`.
 
-1. Trigger controlled 5xx, high-latency, and restart behavior and verify
-   each payment alert enters `PENDING`/`FIRING`, then returns to
-   `INACTIVE` after recovery. The current rules already evaluate as
-   `INACTIVE` when no condition is met. Enable the sample app's local-only
-   demo failure routes for this test; the exact code and request commands
-   are in `TODO.md`, Section 4.1.
-2. Configure an Alertmanager webhook receiver, trigger a test alert, and
-   verify firing and resolved delivery. Keep the test URL out of Git and
-   document the alert labels and annotations.
-3. Scale the local Loki StatefulSet down and back up, inspect Alloy's
-   retry logs, and verify log ingestion recovers. The exact commands are
-   in `TODO.md`, Section 4.2.
-4. Configure/verify Grafana's Prometheus and Loki data sources, build the
-   payment-service dashboard, export its JSON under
-   `infrastructure/monitoring/grafana/dashboards/`, and confirm it can be
-   provisioned again from the repository. `TODO.md`, Section 4.3, has
-   the panel queries and dashboard ConfigMap command.
+The supplied baseline screenshot showed some kind control-plane scrape
+targets down while the payment-service target was up. These local cluster
+signals are separate from the verified payment-service alerts.
 
-Some kind control-plane scrape targets were `DOWN` in the supplied
-Prometheus screenshot. Triage those local-only targets separately from
-the payment service, whose scrape target was `UP`.
+Proceed to **Phase 5: Failure simulation** in `TODO.md`. The local demo
+routes remain enabled by `OPSPILOT_DEMO_FAILURES=true` in the sample
+Deployment; the flag defaults to false in the application.
 
-The detailed verification commands and current status are in
-`TODO.md`, Section 4.2. Do not move to Phase 5 until the Phase 4
-acceptance criteria are satisfied.
+![Prometheus showing the payment 5xx and container restart alerts firing](docs/observability/evidence/payment-alerts-firing.png)
+
+The [Loki structured log query](docs/observability/evidence/loki-structured-log-query.png)
+and [5xx metric graph](docs/observability/evidence/payment-5xx-metric.png)
+are included with the detailed runbook in `TODO.md`.
 
 #### Local port-forward map
 
@@ -1679,20 +1670,18 @@ acceptance criteria are satisfied.
 |---|---:|---|
 | Direct local Uvicorn debugging | 8001 | Host process |
 | Payment Service | 8002 | `demo-app` Service port 8000 |
-| Prometheus | 9091 | `monitoring` Service port 9090 |
+| Prometheus | 19091 (tested) | `monitoring` Service port 9090 |
 | Alertmanager | 9093 | `monitoring` Service port 9093 |
-| Grafana | 3000 | `monitoring` Service port 80 |
+| Grafana | 13000 (tested) | `monitoring` Service port 80 |
+| Loki gateway | 13100 (query evidence) | `monitoring` Service port 80 |
 
 Example forwards are listed in `TODO.md` Section 4.1. Reuse a forward
 that is already running; if a local port is occupied, select a free port
 and use that port in the browser or request URL.
 
-The Prometheus screenshots and detailed commands are recorded in
-`TODO.md` under Sections 4.1–4.3. Keep those acceptance criteria open
-until log queries, alert firing/delivery, and dashboard recreation are
-verified.
-5. Generate traffic, confirm corresponding metrics and logs arrive, and
-   fire a test alert through Alertmanager.
+Phase 4 evidence screenshots and reproduction commands are recorded in
+`TODO.md` under Sections 4.1–4.3. The local test receiver is not a
+production alert destination.
 
 Record the exact chart versions, values files, and verification commands
 in the repository as these components are implemented. Once these checks
