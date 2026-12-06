@@ -1,0 +1,99 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: failure-scenario-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: opspilot
+spec:
+  groups:
+    - name: failure-scenarios
+      rules:
+        - alert: KubeWorkloadCrashLooping
+          expr: max by (pod) (increase(kube_pod_container_status_restarts_total{namespace="failure-scenarios",pod=~"crashloop-.*",container="crashloop"}[5m])) > 0
+          for: 30s
+          labels:
+            severity: warning
+            team: opspilot
+            environment: local
+            scenario: crashloop
+          annotations:
+            summary: A workload container is repeatedly restarting
+            description: Inspect the pod events and previous container logs in failure-scenarios; run the scoped reset script after capture.
+
+        - alert: KubeWorkloadCPUHigh
+          expr: sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="failure-scenarios",pod=~"cpu-saturation-.*",container!="",image!=""}[2m])) > 0.05
+          for: 30s
+          labels:
+            severity: warning
+            team: opspilot
+            environment: local
+            scenario: cpu-saturation
+          annotations:
+            summary: Scenario workload CPU utilization exceeded its configured threshold
+            description: The lab workload has a 100m CPU limit; reset the scenario after capturing its usage and throttling metrics.
+
+        - alert: KubeWorkloadMemoryHigh
+          expr: max by (pod) (container_memory_working_set_bytes{namespace="failure-scenarios",pod=~"memory-growth-.*",container!="",image!=""}) > 31457280
+          for: 30s
+          labels:
+            severity: warning
+            team: opspilot
+            environment: local
+            scenario: memory-growth
+          annotations:
+            summary: Scenario workload memory usage exceeded 30 MiB
+            description: The bounded lab workload has a 64Mi memory limit; reset it after capturing working-set metrics.
+
+        - alert: PaymentServiceDatabaseTimeout
+          expr: sum(increase(http_requests_total{namespace="demo-app",service="payment-service",handler="/demo/database-timeout",status="5xx"}[5m])) > 0
+          for: 30s
+          labels:
+            severity: warning
+            service: payment-service
+            team: opspilot
+            environment: local
+            scenario: database-timeout
+          annotations:
+            summary: Payment service database request timed out
+            description: Inspect structured dependency_timeout logs and HTTP 504 request metrics in demo-app.
+
+        - alert: KubeDeploymentUnavailable
+          expr: kube_deployment_spec_replicas{namespace="failure-scenarios",deployment="bad-deployment"} > kube_deployment_status_replicas_available{namespace="failure-scenarios",deployment="bad-deployment"}
+          for: 30s
+          labels:
+            severity: warning
+            team: opspilot
+            environment: local
+            scenario: bad-deployment
+          annotations:
+            summary: A deployment has fewer available replicas than desired
+            description: Inspect the readiness probe failure event in failure-scenarios and reset the deployment after capture.
+
+        - alert: KubeContainerImagePullBackOff
+          expr: max(kube_pod_container_status_waiting_reason{namespace="failure-scenarios",reason="ImagePullBackOff"}) > 0
+          for: 30s
+          labels:
+            severity: warning
+            team: opspilot
+            environment: local
+            scenario: image-pull-backoff
+          annotations:
+            summary: A workload container is unable to pull its image
+            description: Confirm the event is isolated to failure-scenarios, then delete the pod with the reset script.
+
+        - alert: KubeDeploymentReplicasUnavailable
+          expr: kube_deployment_spec_replicas{namespace="failure-scenarios",deployment="replica-shortage"} > kube_deployment_status_replicas_available{namespace="failure-scenarios",deployment="replica-shortage"}
+          for: 30s
+          labels:
+            severity: warning
+            team: opspilot
+            environment: local
+            scenario: replica-shortage
+          annotations:
+            summary: A deployment has fewer available replicas than requested
+            description: Two replicas are requested, but strict pod anti-affinity and the local worker-node selector allow only one replica to run.
+
+
+
+

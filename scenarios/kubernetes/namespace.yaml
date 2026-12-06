@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: failure-scenarios
+  labels:
+    app.kubernetes.io/part-of: opspilot
+    environment: local
+    opspilot.ai/scope: failure-scenario
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: failure-scenario-limits
+  namespace: failure-scenarios
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "500m"
+    requests.memory: "384Mi"
+    limits.cpu: "1"
+    limits.memory: "512Mi"

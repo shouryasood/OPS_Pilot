@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database-blackhole
+  namespace: failure-scenarios
+  labels:
+    app.kubernetes.io/part-of: opspilot
+    environment: local
+    opspilot.ai/scenario: database-timeout
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: database-blackhole
+  template:
+    metadata:
+      labels:
+        app: database-blackhole
+        environment: local
+        opspilot.ai/scenario: database-timeout
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: blackhole-db
+          image: opspilot/payment-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args:
+            - "import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('0.0.0.0',5432)); s.listen(128); print('database blackhole scenario listening',flush=True); c,_=s.accept(); print('accepted simulated database request; withholding response',flush=True); time.sleep(3600)"
+          ports:
+            - name: db
+              containerPort: 5432
+          readinessProbe:
+            tcpSocket:
+              port: db
+            initialDelaySeconds: 1
+            periodSeconds: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 48Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database-blackhole
+  namespace: failure-scenarios
+  labels:
+    app: database-blackhole
+spec:
+  selector:
+    app: database-blackhole
+  ports:
+    - name: db
+      port: 5432
+      targetPort: db
+
+
+

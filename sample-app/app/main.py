@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import socket
 import time
 from uuid import uuid4
 
@@ -18,6 +19,14 @@ if not logger.handlers:
 
 DEMO_FAILURES_ENABLED = (
     os.getenv("OPSPILOT_DEMO_FAILURES", "false").lower() == "true"
+)
+DEMO_DB_HOST = os.getenv(
+    "OPSPILOT_DEMO_DB_HOST",
+    "database-blackhole.failure-scenarios.svc.cluster.local",
+)
+DEMO_DB_PORT = int(os.getenv("OPSPILOT_DEMO_DB_PORT", "5432"))
+DEMO_DB_TIMEOUT_SECONDS = float(
+    os.getenv("OPSPILOT_DEMO_DB_TIMEOUT_SECONDS", "0.5")
 )
 
 
@@ -88,6 +97,55 @@ if DEMO_FAILURES_ENABLED:
         time.sleep(1.0)
         return {"status": "slow-demo"}
 
+    @app.get("/demo/database-timeout")
+    def demo_database_timeout():
+        timeout_ms = int(DEMO_DB_TIMEOUT_SECONDS * 1000)
+        try:
+            with socket.create_connection(
+                (DEMO_DB_HOST, DEMO_DB_PORT),
+                timeout=DEMO_DB_TIMEOUT_SECONDS,
+            ) as connection:
+                connection.settimeout(DEMO_DB_TIMEOUT_SECONDS)
+                connection.sendall(b"PING\\n")
+                response = connection.recv(1)
+                if not response:
+                    raise socket.timeout("simulated database did not respond")
+        except TimeoutError as exc:
+            logger.warning(
+                json.dumps(
+                    {
+                        "event": "dependency_timeout",
+                        "dependency": "database-blackhole",
+                        "timeout_ms": timeout_ms,
+                    },
+                    separators=(",", ":"),
+                )
+            )
+            raise HTTPException(
+                status_code=504,
+                detail="simulated database timeout",
+            ) from exc
+        except OSError as exc:
+            logger.warning(
+                json.dumps(
+                    {
+                        "event": "dependency_unavailable",
+                        "dependency": "database-blackhole",
+                        "error_type": type(exc).__name__,
+                    },
+                    separators=(",", ":"),
+                )
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="simulated database unavailable",
+            ) from exc
+
+        raise HTTPException(
+            status_code=504,
+            detail="simulated database timeout",
+        )
+
     @app.post("/demo/alertmanager-webhook")
     async def alertmanager_webhook(request: Request):
         try:
@@ -113,3 +171,4 @@ if DEMO_FAILURES_ENABLED:
 Instrumentator().instrument(app).expose(
     app, endpoint="/metrics", include_in_schema=False
 )
+
