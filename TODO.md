@@ -6,9 +6,10 @@
 > Status legend: `[ ]` Not started · `[x]` Completed · `[~]` In progress
 > · `[!]` Blocked
 >
-> Do not mark a task complete until its acceptance criteria have been
-> verified. This file is a plan, not a statement that the features
-> already exist.
+> Mark a task complete only after its acceptance criteria have been
+> verified. The local kind cluster, sample payment service, and Phase 4
+> observability acceptance checks have been verified in the current
+> cluster. Later phases remain planned until their checks pass.
 
 ## Project metadata
 
@@ -20,12 +21,75 @@
 -   **Frontend:** React + TypeScript
 -   **Target first release:** v0.1 infrastructure foundation
 
+## Progress snapshot
+
+-   **Completed:** local kind cluster, payment-service deployment, and Phase 4 observability acceptance checks.
+-   **Sections 0–3 audit (2026-12-06):** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
+-   **Verified in this update:** controlled 5xx, p95 latency, and restart alerts fired; Alertmanager delivered notifications to the in-cluster receiver; Loki logs remained queryable after outage/recovery; Grafana data sources and the provisioned dashboard passed API health checks.
+-   **Current phase:** Phase 4 acceptance passed; Phase 5 failure simulations are next.
+-   **Local cluster note:** use the tested port map in Section 4.1. Loki runs monolithic with caches disabled for the small kind cluster.
+
+------------------------------------------------------------------------
+
+## Diagram color key
+
+The diagrams share the Material Design palette used in `README.md`.
+
+| Category | Material colors | Diagram class |
+|---|---|---|
+| People and interfaces | Blue 50 `#E3F2FD` / Blue 700 `#1976D2` | `people` |
+| OpsPilot platform and domain | Indigo 50 `#E8EAF6` / Indigo 700 `#3949AB` | `platform` |
+| AI and MCP tools | Purple 50 `#F3E5F5` / Purple 700 `#7B1FA2` | `ai` |
+| Observability and evaluation | Orange 50 `#FFF3E0` / Orange 700 `#F57C00` | `observability` |
+| Data and persistence | Green 50 `#E8F5E9` / Green 700 `#388E3C` | `data` |
+| Security and human approval | Red 50 `#FFEBEE` / Red 700 `#D32F2F` | `safety` |
+| Infrastructure and external systems | Blue Grey 50 `#ECEFF1` / Blue Grey 700 `#455A64` | `infrastructure` |
+
+## Build roadmap at a glance
+
+Follow this sequence from the local foundation through the tested release.
+Each box uses the shared category colors above.
+
+``` mermaid
+flowchart LR
+    Prereqs["01 · Workstation prerequisites"] --> Cluster["02 · kind and namespaces"]
+    Cluster --> Sample["03 · Payment sample app"]
+    Sample --> Observe["04 · Metrics, logs, alerts"]
+    Observe --> Scenarios["05 · Failure simulations"]
+    Scenarios --> Backend["06–07 · Incident API and alert intake"]
+    Backend --> Claude["08 · Claude investigation"]
+    Claude --> MCP["09 · Validated MCP tools"]
+    MCP --> Runbooks["10 · Runbooks and deploy correlation"]
+    Runbooks --> Approvals["11 · Human-approved remediation"]
+    Approvals --> UI["12 · Incident UI"]
+    UI --> Evaluation["13 · Tests and AI evaluation"]
+    Evaluation --> Security["14 · Security hardening"]
+    Security --> CI["15 · CI and release"]
+    CI --> Docs["16–17 · Docs and release acceptance"]
+
+    classDef people fill:#E3F2FD,stroke:#1976D2,color:#0D47A1
+    classDef platform fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef ai fill:#F3E5F5,stroke:#7B1FA2,color:#4A148C
+    classDef observability fill:#FFF3E0,stroke:#F57C00,color:#E65100
+    classDef data fill:#E8F5E9,stroke:#388E3C,color:#1B5E20
+    classDef safety fill:#FFEBEE,stroke:#D32F2F,color:#B71C1C
+    classDef infrastructure fill:#ECEFF1,stroke:#455A64,color:#263238
+    class Prereqs,Cluster infrastructure
+    class Sample,Scenarios,Backend,Runbooks platform
+    class Observe,Evaluation observability
+    class Claude,MCP ai
+    class Approvals,Security safety
+    class UI,Docs people
+    class CI infrastructure
+```
+
 ------------------------------------------------------------------------
 
 # 0. Project governance
 
--   [ ] Confirm repository name and public/private visibility.
--   [ ] Add project description and topics to GitHub.
+-   [x] Confirm repository name and public/private visibility: the GitHub repository is `shouryasood/OPS_Pilot` and is public.
+-   [x] Add project description.
+-   [ ] Add GitHub topics.
 -   [ ] Select and add an open-source license.
 -   [ ] Add `CONTRIBUTING.md`.
 -   [ ] Add `SECURITY.md`.
@@ -34,181 +98,919 @@
 -   [ ] Add pull request template.
 -   [ ] Define branch protection for `main`.
 -   [ ] Require CI checks before merge.
--   [ ] Create labels for `bug`, `feature`, `security`, `documentation`,
-    `infrastructure`, `ai-evaluation` and `good-first-issue`.
+-   [~] Ensure the requested GitHub issue labels exist.
+    -   Present: `bug`, `documentation`.
+    -   Still needed: `feature`, `security`, `infrastructure`,
+        `ai-evaluation`, and the exact `good-first-issue` label (GitHub
+        currently has the default label named `good first issue`).
 -   [ ] Create GitHub milestones for v0.1 through v1.0.
 
-**Acceptance criteria:** Repository governance files exist, contribution
-expectations are documented and `main` is protected.
+**How this status was checked:** `gh repo view` confirmed the repository
+name, public visibility, description, and absence of topics/license metadata.
+`gh label list` showed the current labels. The branch-protection API returned
+`Branch not protected (404)` for `main`; no issue/PR templates or CI workflow
+are present in the checkout. No governance files have been added yet.
+
+Read-only audit commands (PowerShell):
+
+```powershell
+gh repo view shouryasood/OPS_Pilot --json name,visibility,description,url,repositoryTopics,licenseInfo
+gh label list -R shouryasood/OPS_Pilot --limit 100
+gh api repos/shouryasood/OPS_Pilot/branches/main/protection
+gh api repos/shouryasood/OPS_Pilot/milestones?state=all
+```
+
+**Acceptance criteria:** Not met yet. Governance files, topics/license,
+templates, milestones, branch protection, and required CI checks remain
+outstanding.
 
 # 1. Local development environment
 
 ## 1.1 Workstation prerequisites
 
--   [ ] Install or update WSL2.
--   [ ] Install Docker Desktop.
--   [ ] Enable Docker Desktop WSL2 engine.
--   [ ] Verify Docker daemon is running.
--   [ ] Install Git.
--   [ ] Install GitHub CLI.
--   [ ] Install Python 3.12+.
--   [ ] Install Node.js LTS.
--   [ ] Install kubectl.
--   [ ] Install kind.
--   [ ] Install Helm.
--   [ ] Install VS Code.
--   [ ] Verify all executable versions.
--   [ ] Confirm adequate CPU, memory and disk capacity.
+-   [x] Install or update WSL2 (WSL version `3.0.5.0`; kind nodes report the WSL2 kernel).
+-   [x] Install Docker Desktop.
+-   [x] Enable and use Docker Desktop's WSL2 Linux engine (Docker reports `Docker Desktop`; the kind nodes use the WSL2 kernel).
+-   [x] Verify Docker daemon is running.
+-   [x] Install Git.
+-   [x] Install GitHub CLI.
+-   [x] Install Python 3.12+.
+-   [x] Install Node.js (installed version `v26.13.1`).
+-   [x] Install `kubectl`.
+-   [x] Install kind.
+-   [x] Install Helm.
+-   [x] Install VS Code.
+-   [x] Verify installed executable versions (captured below).
+-   [x] Confirm adequate CPU, memory and disk capacity for the local kind stack (12 logical CPUs, about 15.7 GiB RAM, and 90 GiB free on the project D: drive were observed).
 
-**Acceptance criteria:** Docker can run `hello-world`; all required CLI
-tools return versions; Kubernetes tooling can communicate with a
-cluster.
+**Installed versions observed on 2026-12-06:**
+
+| Tool | Version / evidence |
+|---|---|
+| WSL | `3.0.5.0` |
+| Docker Desktop / Engine | `29.9.3` client and server |
+| Git | `2.52.0.windows.1` |
+| GitHub CLI | `2.103.3` |
+| Python | `3.14.0` |
+| Node.js / npm | `v26.13.1` / `11.20.0` |
+| kubectl | `v1.35.3` |
+| kind | `v0.33.0` |
+| Helm | `v4.3.2` |
+| VS Code | `1.149.0` |
+| Host capacity | 12 logical CPUs, about 15.7 GiB RAM; project drive D: has 90 GiB free |
+
+**How it was verified:** The CLI versions were queried in PowerShell.
+`docker version` returned a client and server version, and `kubectl get
+nodes` successfully reached the cluster. The Docker daemon is active and is
+running the kind node containers. `docker run --rm hello-world` was not
+rerun during this documentation audit.
+
+PowerShell version-check command:
+
+```powershell
+wsl --version; docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'; git --version; gh --version; python --version; node --version; npm --version; kubectl version --client; kind version; helm version --short; code --version
+```
+
+Cluster connectivity check:
+
+```powershell
+kubectl config current-context; kubectl get nodes -o wide
+```
+
+**Acceptance criteria:** The required tools are installed and return
+versions, Docker's daemon responds, and Kubernetes tooling communicates
+with the two-node cluster. The explicit `hello-world` smoke command was
+not rerun during this documentation audit.
 
 ## 1.2 Repository initialization
 
--   [ ] Create `opspilot-ai-sre-platform` on GitHub.
--   [ ] Clone or initialize the local repository.
--   [ ] Create the root README.
--   [ ] Create `.gitignore`.
+-   [ ] Create the specifically planned `opspilot-ai-sre-platform` repository on GitHub. The existing repository is named `OPS_Pilot`; confirm/rename only if that canonical name is required.
+-   [x] Clone or initialize the local repository (`origin` is `https://github.com/shouryasood/OPS_Pilot.git`).
+-   [x] Create the root README.
+-   [x] Create `.gitignore`.
 -   [ ] Create `.env.example`.
--   [ ] Create initial `docs/` directories.
--   [ ] Create `backend/`, `frontend/`, `mcp-servers/`,
-    `infrastructure/`, `sample-app/`, `scenarios/` and `scripts/`.
--   [ ] Configure Git username and email.
--   [ ] Create initial commit.
--   [ ] Push initial commit to GitHub.
+-   [x] Create initial `docs/` directories, including `docs/operations/` and `docs/observability/evidence/`.
+-   [~] Create the planned project directories.
+    -   Present: `docs/`, `infrastructure/`, `sample-app/`, `scenarios/`,
+        and `scripts/`.
+    -   Not present: `backend/`, `frontend/`, and `mcp-servers/`.
+-   [x] Configure Git username and email (`Shourya`, `shouryasoodib@gmail.com`).
+-   [x] Create the initial commit (`6b0b1f1 Initial commit`).
+-   [x] Push the repository history to GitHub (`origin` is configured and the current `Phase4` branch tracks `origin/Phase4`).
 -   [ ] Confirm no secrets or local state were committed.
 
-**Acceptance criteria:** A clean clone contains the initial structure
-and no local credentials.
+**Important repository hygiene finding:** `.gitignore` excludes Python
+bytecode, but `sample-app/app/__pycache__/main.cpython-315.pyc` is already
+tracked. Therefore the no-local-state acceptance item is intentionally still
+unchecked; ignoring a file does not remove it from Git history or the index.
+
+**How this was checked:** `git status --short --branch`, `git log`,
+`git remote -v`, `git config user.name`, `git config user.email`, and
+`git ls-files` were inspected. The working tree was clean at the time of
+the audit, but the tracked bytecode artifact remains.
+
+PowerShell repository checks:
+
+```powershell
+git status --short --branch; git log --oneline --reverse -4; git remote -v; git config user.name; git config user.email; git ls-files
+```
+
+**Acceptance criteria:** Partly met. The existing checkout and initial
+history are on GitHub, but the planned canonical repository name, some
+directories, `.env.example`, and repository hygiene verification remain
+outstanding.
 
 # 2. Kubernetes foundation
 
 ## 2.1 kind cluster
 
--   [ ] Create `infrastructure/kind/cluster.yaml`.
--   [ ] Configure one control-plane node.
--   [ ] Configure one worker node.
--   [ ] Configure required local port mappings.
--   [ ] Create the `opspilot` kind cluster.
--   [ ] Verify both nodes become `Ready`.
--   [ ] Verify current kubectl context is `kind-opspilot`.
+-   [x] Create `infrastructure/kind/cluster.yaml`.
+-   [x] Configure one control-plane node.
+-   [x] Configure one worker node.
+-   [x] Configure required local service port access with `kubectl port-forward` (the temporary forwards are documented in the Phase 4 port map; static `extraPortMappings` are not needed for this setup).
+-   [x] Create the `opspilot` kind cluster.
+-   [x] Verify both nodes become `Ready`.
+-   [x] Verify current kubectl context is `kind-opspilot`.
 -   [ ] Document cluster deletion and recreation.
 -   [ ] Test cluster recreation from a clean state.
 
+**How it was done:** `infrastructure/kind/cluster.yaml` names the cluster
+`opspilot` and declares one `control-plane` plus one `worker`. The running
+cluster reports both nodes `Ready`, and its current context is
+`kind-opspilot`. Local access uses temporary `kubectl port-forward`
+sessions; the payment service and observability ports are listed in the
+Phase 4 port map below. The cluster does not need static
+`extraPortMappings` for this workflow.
+
+PowerShell commands used to create and inspect the cluster:
+
+```powershell
+kind create cluster --config infrastructure/kind/cluster.yaml --wait 5m
+kubectl config current-context; kubectl get nodes -o wide
+```
+
+**Acceptance criteria:** Cluster topology is running and reproducible from
+the checked-in manifest. Local port-forward access is configured and
+documented. Clean deletion/recreation has not been tested.
+
 ## 2.2 Namespaces and policies
 
--   [ ] Create `opspilot` namespace.
--   [ ] Create `monitoring` namespace.
--   [ ] Create `data` namespace.
--   [ ] Create `demo-app` namespace.
--   [ ] Add common labels.
--   [ ] Define ServiceAccounts.
+-   [x] Create `opspilot` namespace.
+-   [x] Create `monitoring` namespace.
+-   [x] Create `data` namespace.
+-   [x] Create `demo-app` namespace.
+-   [x] Add common labels (`app.kubernetes.io/part-of: opspilot`).
+-   [ ] Define dedicated ServiceAccounts.
 -   [ ] Define least-privilege RBAC.
 -   [ ] Add default-deny NetworkPolicies where supported.
 -   [ ] Verify service-to-service connectivity requirements.
 -   [ ] Document namespace ownership and boundaries.
 
-**Acceptance criteria:** Cluster creation is reproducible; all
-namespaces exist; no application requires cluster-admin.
+**How it was done:** `infrastructure/kind/namespaces.yaml` defines the
+four project namespaces and applies the common `app.kubernetes.io/part-of`
+label. `kubectl get namespaces --show-labels` confirmed they are active.
+The payment Deployment disables automatic ServiceAccount token mounting,
+but dedicated identities, RBAC, NetworkPolicies, and cross-service policy
+checks have not been completed.
+
+PowerShell commands used:
+
+```powershell
+kubectl apply -f infrastructure/kind/namespaces.yaml; kubectl get namespaces --show-labels
+```
+
+**Acceptance criteria:** The four namespaces and common labels are present.
+Security policies and ownership documentation remain outstanding.
 
 # 3. Sample payment application
 
 ## 3.1 Application implementation
 
--   [ ] Create Python FastAPI sample application.
--   [ ] Implement `GET /health`.
--   [ ] Implement `GET /ready`.
--   [ ] Implement `GET /metrics`.
--   [ ] Implement `POST /payments`.
--   [ ] Add request IDs.
--   [ ] Add structured JSON logs.
--   [ ] Add request latency instrumentation.
--   [ ] Add request count and HTTP status metrics.
+-   [x] Create Python FastAPI sample application.
+-   [x] Implement `GET /health`.
+-   [x] Implement `GET /ready`.
+-   [x] Implement `GET /metrics`.
+-   [x] Implement `POST /payments`.
+-   [x] Add request IDs and return `X-Request-ID` (verified on the local `/health` response).
+-   [x] Add structured JSON request logs with `request_id`, `method`, `path`, `status_code`, and `duration_ms` (owner verified deployed records in the pod and Loki).
+-   [x] Add request latency instrumentation.
+-   [x] Add request count and HTTP status metrics.
 -   [ ] Add configurable database dependency.
--   [ ] Add deterministic test mode.
--   [ ] Add graceful shutdown.
+-   [x] Add controlled deterministic demo behavior, gated by `OPSPILOT_DEMO_FAILURES=true` (`/demo/fail` and `/demo/slow`).
+-   [ ] Add explicit graceful-shutdown handling.
 -   [ ] Add unit tests.
 -   [ ] Add API tests.
 
+**How it was done:** `sample-app/app/main.py` implements the endpoints,
+FastAPI request middleware, JSON request logs, and Prometheus
+instrumentation. The request middleware creates or accepts `X-Request-ID`,
+returns it in the response header, records status and elapsed time, and
+does not log payment request bodies. Controlled failure/latency routes are
+only registered when the demo environment variable is enabled.
+
+PowerShell commands used for local verification after opening the port
+forward:
+
+```powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+Invoke-WebRequest http://127.0.0.1:8002/health | Select-Object -ExpandProperty Headers
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8002/payments -ContentType 'application/json' -Body '{"amount":12.50,"currency":"USD"}'
+Invoke-WebRequest http://127.0.0.1:8002/metrics
+kubectl logs -n demo-app deployment/payment-service --tail=50
+```
+
+The port-forward command runs in its own terminal. Prometheus metric
+queries and Loki log queries are documented in Phase 4.
+
 ## 3.2 Containerization
 
--   [ ] Create sample-app Dockerfile.
--   [ ] Use a pinned base image.
--   [ ] Run as non-root.
--   [ ] Add health-check behavior.
--   [ ] Build image locally.
--   [ ] Scan image with Trivy.
--   [ ] Load image into kind.
--   [ ] Verify image is available to Kubernetes.
+-   [x] Create the sample-app Dockerfile (tracked as `sample-app/dockerfile`).
+-   [ ] Pin the base image to an immutable version/digest (`python:3.12-slim` is currently a movable tag).
+-   [x] Run the application as non-root (`USER 10001:10001`).
+-   [x] Add health-check behavior through Kubernetes `/ready` and `/health` probes.
+-   [ ] Add a Dockerfile `HEALTHCHECK` instruction (optional for this Kubernetes deployment; no Docker health check is currently defined).
+-   [x] Build the image locally (`opspilot/payment-service:0.1.0`).
+-   [ ] Scan the image with Trivy.
+-   [x] Load the image into kind.
+-   [x] Verify the image is available to Kubernetes (the `payment-service` pod is `Running` and `1/1 Ready` using `opspilot/payment-service:0.1.0`).
+
+**How it was done:** The Dockerfile installs the bounded dependency
+ranges from `sample-app/requirements.txt`, creates UID/GID `10001`, and
+switches to that non-root user. The image tag was built locally and loaded
+into kind. The Deployment uses `imagePullPolicy: IfNotPresent`; the live
+pod is running that image. Its mutable `python:3.12-slim` base tag still
+needs an immutable patch version or digest before calling the image fully
+pinned.
+
+PowerShell build and kind-load commands:
+
+```powershell
+docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\dockerfile .\sample-app
+if ($LASTEXITCODE -eq 0) { kind load docker-image opspilot/payment-service:0.1.0 --name opspilot }
+kubectl get pods -n demo-app -o wide
+```
+
+On case-sensitive systems, preserve the tracked lower-case filename
+`sample-app/dockerfile` in the `-f` argument.
 
 ## 3.3 Kubernetes deployment
 
--   [ ] Create Deployment manifest.
--   [ ] Create Service manifest.
--   [ ] Configure readiness probe.
--   [ ] Configure liveness probe.
--   [ ] Set resource requests.
--   [ ] Set resource limits.
--   [ ] Configure environment variables.
--   [ ] Configure ServiceMonitor or scrape annotations.
--   [ ] Deploy to `demo-app`.
--   [ ] Verify pod readiness.
--   [ ] Test service access.
--   [ ] Document deployment and rollback.
+-   [x] Create Deployment manifest.
+-   [x] Create Service manifest.
+-   [x] Configure readiness probe (`/ready`).
+-   [x] Configure liveness probe (`/health`).
+-   [x] Set resource requests.
+-   [x] Set resource limits.
+-   [x] Configure environment variables (`OPSPILOT_DEMO_FAILURES=true`).
+-   [x] Configure a ServiceMonitor for `/metrics` (target was verified `UP`).
+-   [x] Deploy to `demo-app`.
+-   [x] Verify pod readiness (`1/1 Ready`).
+-   [x] Test service access through the Service and local port-forward.
+-   [~] Document deployment and rollback.
+    -   Deployment, rollout, health-check, and port-forward commands are
+        documented in `README.md` and this tracker.
+    -   A rollback command and its verification procedure still need to be
+        documented.
 
-**Acceptance criteria:** Payment service runs in kind, responds to
-health checks and exposes application metrics.
+**How it was done:** `sample-app/k8s/payment-service.yaml` defines the
+Deployment and Service, security context, resource requests/limits,
+environment setting, and HTTP probes. The
+`infrastructure/monitoring/prometheus/payment-service-servicemonitor.yaml`
+manifest selects the service and scrapes `/metrics` every 15 seconds.
+The live Deployment reports one ready replica and a Service endpoint.
+
+PowerShell deployment and verification commands:
+
+```powershell
+kubectl apply -f sample-app/k8s/payment-service.yaml
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+kubectl get deployment,pods,service -n demo-app -o wide
+kubectl get endpoints payment-service -n demo-app
+kubectl apply -f infrastructure/monitoring/prometheus/payment-service-servicemonitor.yaml
+```
+
+**Acceptance criteria:** The payment service is deployed and ready in
+kind, its health probes pass, and its Prometheus scrape is configured.
+Rollback documentation and tests remain to be added.
 
 # 4. Observability stack
 
 ## 4.1 Prometheus and Alertmanager
 
--   [ ] Pin kube-prometheus-stack chart version.
--   [ ] Add Helm repository.
--   [ ] Create local Helm values file.
--   [ ] Install kube-prometheus-stack.
--   [ ] Verify Prometheus pod readiness.
--   [ ] Verify Alertmanager pod readiness.
--   [ ] Verify Grafana pod readiness.
--   [ ] Configure payment-service scraping.
--   [ ] Verify application metrics appear in Prometheus.
--   [ ] Create HTTP 5xx alert rule.
--   [ ] Create high-latency alert rule.
--   [ ] Create pod restart alert rule.
--   [ ] Configure Alertmanager receiver.
--   [ ] Test webhook delivery.
--   [ ] Document alert labels and annotations.
+-   [x] Pin kube-prometheus-stack chart version.
+-   [x] Add Helm repository.
+-   [x] Create local Helm values file.
+-   [x] Install kube-prometheus-stack.
+-   [x] Verify Prometheus pod readiness.
+-   [x] Verify Alertmanager pod readiness.
+-   [x] Verify Grafana pod readiness.
+-   [x] Configure payment-service scraping.
+-   [x] Verify application metrics appear in Prometheus.
+-   [x] Define HTTP 5xx alert rule and verify it evaluates.
+-   [x] Define high-latency alert rule and verify it evaluates.
+-   [x] Define pod restart alert rule and verify it evaluates.
+-   [x] Trigger and verify each payment alert from controlled sample-app behavior.
+-   [x] Configure Alertmanager receiver.
+-   [x] Test webhook delivery.
+-   [x] Document alert labels and annotations in `docs/operations/alerts.md`.
+
+### Progress notes and commands
+
+The payment-service ServiceMonitor is `1 / 1 up`. Baseline screenshots
+show request and latency series and all three rules evaluating as
+`INACTIVE`; controlled tests later observed each payment alert firing.
+The 5xx rule matches the Instrumentator's `status="5xx"` class label.
+Alertmanager delivered notifications to `local-webhook`. Earlier
+screenshots showed some built-in kind control-plane scrape targets down;
+triage those local cluster signals separately from the payment service.
+
+Commands used to add the chart repositories, install the pinned chart,
+and inspect monitoring workloads:
+
+```powershell
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.5.0 --namespace monitoring --create-namespace --values infrastructure/monitoring/prometheus/values.yaml --values infrastructure/monitoring/prometheus/alertmanager.local.yaml --wait --timeout 10m
+kubectl get pods -n monitoring
+```
+
+Commands used to apply the payment ServiceMonitor and alert rules and
+check application metrics:
+
+```powershell
+kubectl apply -f infrastructure/monitoring/prometheus/payment-service-servicemonitor.yaml
+kubectl apply -f infrastructure/monitoring/prometheus/payment-service-rules.yaml
+kubectl get servicemonitor,prometheusrule -n demo-app
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090
+```
+
+The ServiceMonitor target was `UP`; request, latency, and restart
+selectors returned data. The controlled traffic and webhook tests below
+passed. `INACTIVE` is the expected baseline state when no condition is
+met. If a rule returns to `UNKNOWN`, inspect its rule details and
+evaluation error.
+
+### Payment alert firing verification
+
+Open Prometheus on local port 19091 (use another free local port if
+needed), then visit `http://localhost:19091/alerts` and expand the
+`payment-service` group:
+
+```powershell
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090
+```
+
+Metric selectors used for baseline troubleshooting:
+
+```promql
+http_requests_total{namespace="demo-app",service="payment-service"}
+http_request_duration_highr_seconds_bucket{namespace="demo-app",service="payment-service"}
+kube_pod_container_status_restarts_total{namespace="demo-app",container="payment-service"}
+```
+
+The validated 5xx alert expression matches `status="5xx"`. If you change
+the rule file, re-apply it and inspect the rule API:
+
+```powershell
+kubectl apply -f infrastructure/monitoring/prometheus/payment-service-rules.yaml
+kubectl get prometheusrule payment-service-alerts -n demo-app -o yaml
+```
+
+An `INACTIVE` alert indicates successful evaluation with no current
+incident; `UNKNOWN` is not a successful validation. The local-only test
+routes now provide controlled failures without logging payment bodies.
+
+### Configure and test the local Alertmanager webhook
+
+Use an in-cluster FastAPI receiver for local tests. The local override is
+ignored by Git. It routes only `service="payment-service"` alerts to
+`http://payment-service.demo-app.svc.cluster.local:8000/demo/alertmanager-webhook`;
+all other alerts go to the `null` receiver. The receiver validates the
+Alertmanager JSON payload and returns HTTP 200.
+
+```yaml
+alertmanager:
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: "null"
+      group_by: [alertname, service, severity]
+      group_wait: 5s
+      group_interval: 30s
+      repeat_interval: 1h
+      routes:
+        - matchers:
+            - service="payment-service"
+          receiver: local-webhook
+    receivers:
+      - name: "null"
+      - name: local-webhook
+        webhook_configs:
+          - url: http://payment-service.demo-app.svc.cluster.local:8000/demo/alertmanager-webhook
+            send_resolved: true
+```
+
+After putting the actual URL in that untracked local file, upgrade the
+existing release with both values files and check the request bin for a
+firing notification:
+
+```powershell
+helm upgrade kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.5.0 --namespace monitoring --values infrastructure/monitoring/prometheus/values.yaml --values infrastructure/monitoring/prometheus/alertmanager.local.yaml --wait --timeout 10m
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
+```
+
+Document `alertname`, `severity`, `service`, `team`, `summary`,
+`description`, and `runbook_url` in `docs/operations/alerts.md` after
+verifying the delivered payload.
+
+Before writing the local receiver file, make sure it will not be
+committed. This repo may not yet have a `.gitignore`:
+
+```powershell
+if (-not (Test-Path .gitignore)) { New-Item -ItemType File .gitignore | Out-Null }
+if (-not (Select-String -Path .gitignore -Pattern '^infrastructure/monitoring/prometheus/alertmanager\.local\.yaml$' -Quiet)) { Add-Content .gitignore 'infrastructure/monitoring/prometheus/alertmanager.local.yaml' }
+```
+
+The local file is already configured with the in-cluster receiver. The
+test verified Alertmanager listed firing payment alerts with
+`receiver=local-webhook`, and Prometheus recorded webhook handler
+requests in the sample service. `send_resolved: true` is configured; a
+separate resolved notification was not awaited in this run.
+
+### Controlled failure behavior and alert verification
+
+`sample-app/app/main.py` now registers `/demo/fail`, `/demo/slow`, and the
+webhook receiver only when `OPSPILOT_DEMO_FAILURES=true`. The flag defaults
+to false; the local kind Deployment enables it. The request middleware
+logs metadata as JSON and excludes bodies and credentials. This snippet
+shows the two alert test routes:
+
+```python
+DEMO_FAILURES_ENABLED = os.getenv("OPSPILOT_DEMO_FAILURES", "false").lower() == "true"
+
+if DEMO_FAILURES_ENABLED:
+    @app.get("/demo/fail")
+    def demo_fail():
+        raise HTTPException(status_code=500, detail="controlled local demo failure")
+
+    @app.get("/demo/slow")
+    def demo_slow():
+        time.sleep(1.0)
+        return {"status": "slow-demo"}
+```
+
+The local Deployment sets this on the `payment-service` container:
+
+```yaml
+env:
+  - name: OPSPILOT_DEMO_FAILURES
+    value: "true"
+```
+
+Rebuild and deploy the changed sample image, running these one at a time:
+
+```powershell
+docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\dockerfile .\sample-app
+kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
+kubectl apply -f sample-app/k8s/payment-service.yaml
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+```
+
+Keep the payment port-forward open at `localhost:8002` (local 8002 to
+Service 8000). Generate enough 5xx traffic to exceed the 5% rule threshold:
+
+```powershell
+1..60 | ForEach-Object { try { Invoke-RestMethod http://localhost:8002/demo/fail | Out-Null } catch {}; Start-Sleep -Milliseconds 200 }
+```
+
+For the p95 latency rule, send 60 slow requests. Each takes about one
+second; wait at least 2–3 minutes after the loop for the rule's `for: 2m`
+period and Prometheus evaluation:
+
+```powershell
+1..60 | ForEach-Object { Invoke-RestMethod http://localhost:8002/demo/slow | Out-Null }
+```
+
+For the restart rule, terminate the app process inside its container; do
+not merely delete the Pod, because a replacement Pod starts with a fresh
+restart counter:
+
+```powershell
+$pod = kubectl get pods -n demo-app -l app=payment-service -o jsonpath='{.items[0].metadata.name}'; kubectl exec -n demo-app $pod -c payment-service -- sh -c 'kill -TERM 1'
+```
+
+Check container restart count and the Prometheus **Alerts** page:
+
+```powershell
+kubectl get pods -n demo-app -l app=payment-service
+```
+
+**Verified in the current cluster:** controlled 5xx traffic triggered
+`PaymentServiceHigh5xxRate`; 60 one-second requests triggered
+`PaymentServiceHighP95Latency`; terminating PID 1 increased the container
+restart counter and triggered `PaymentServiceContainerRestarted`. All
+three were observed firing. The payment alert notifications reached
+`local-webhook`. Resolved notifications are enabled with
+`send_resolved: true`; a separate full-resolution delivery was not awaited.
+
+Screenshot evidence supplied by the project owner:
+
+<p><strong>Payment-service scrape target is UP; some local kind control-plane targets are DOWN.</strong></p>
+<img src="docs/observability/evidence/prometheus-target-health.png" alt="Prometheus target health showing payment-service UP and several kind control-plane targets DOWN" width="900">
+
+<p><strong>Prometheus returns payment-service request metric samples.</strong></p>
+<img src="docs/observability/evidence/prometheus-request-metrics.png" alt="Prometheus query results for http_requests_total from payment-service" width="900">
+
+<p><strong>The three payment-service rule definitions are loaded, but their group reports UNKNOWN.</strong></p>
+<img src="docs/observability/evidence/prometheus-payment-alert-rules.png" alt="Prometheus alert rules showing payment rules UNKNOWN and unrelated built-in local-cluster alerts" width="900">
+
+Latest verification screenshots (the earlier `UNKNOWN` screenshot above
+is retained as historical troubleshooting evidence):
+
+<p><strong>Request counter selectors return four payment-service series.</strong></p>
+<img src="docs/observability/evidence/payment-request-metric-series.png" alt="Prometheus returns payment-service request counter series for ready, health, metrics, and payments endpoints" width="900">
+
+<p><strong>Latency histogram selector returns bucket series for percentile calculations.</strong></p>
+<img src="docs/observability/evidence/payment-latency-histogram-series.png" alt="Prometheus returns payment-service request latency histogram bucket series" width="900">
+
+<p><strong>Container restart metric exists and currently has value zero.</strong></p>
+<img src="docs/observability/evidence/payment-container-restart-metric.png" alt="Prometheus shows the payment-service container restart counter at zero" width="900">
+
+<p><strong>All three payment-service alert rules now evaluate as INACTIVE.</strong></p>
+<img src="docs/observability/evidence/payment-alert-rules-inactive.png" alt="Prometheus alert page showing all three payment-service rules inactive" width="900">
+
+The earlier baseline screenshots show the payment rules `INACTIVE` (and
+the historical `UNKNOWN` screenshot is retained for troubleshooting).
+Short bursts of test failures completed between Prometheus scrapes, so
+they increased the counter without producing a nonzero `rate()`. Sustained
+5xx traffic across scrape intervals, paired with slow calls, made both the
+5xx and p95 rules enter `FIRING` in the Prometheus rule API. The restart
+rule was separately observed firing during the controlled container
+restart test.
+
+<p><strong>API-backed evidence report: payment 5xx and p95 alerts were FIRING at capture time.</strong></p>
+<img src="docs/observability/evidence/payment-alerts-firing.png" alt="Evidence report generated from Prometheus API showing 5xx and p95 payment alerts firing" width="900">
+
+<p><strong>Prometheus shows the 5xx request counter increasing from controlled sample-app calls.</strong></p>
+<img src="docs/observability/evidence/payment-5xx-metric.png" alt="Prometheus graph of payment-service requests labelled status 5xx" width="900">
+
+The alert page also shows built-in alerts such as
+`TargetDown`, `etcdMembersDown`, `etcdInsufficientMembers`,
+`KubePodCrashLooping`, and `KubePodNotReady`. Check their matching
+targets and pods; do not dismiss them as expected until the local kind
+configuration explains each one. `Watchdog` is a default heartbeat
+alert, not a payment-service incident.
+
+### Local port-forward map
+
+These are the local ports used in the current walkthrough. If a local
+port is already occupied, reuse its existing forward or choose another
+free local port and update the browser/request URL accordingly.
+
+| Purpose | Local address/port | Kubernetes target |
+|---|---|---|
+| Direct local Uvicorn debug server | `127.0.0.1:8001` | Host process, not Kubernetes |
+| Payment Service | `localhost:8002` | `demo-app/payment-service:8000` |
+| Prometheus | `localhost:19091` (tested port) | `monitoring/...prometheus:9090` |
+| Alertmanager | `localhost:9093` | `monitoring/...alertmanager:9093` |
+| Grafana | `localhost:13000` (tested port) | `monitoring/...grafana:80` |
+| Loki gateway | `localhost:13100` (query evidence) | `monitoring/loki-gateway:80` |
+
+Commands:
+
+```powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
+kubectl port-forward -n monitoring svc/loki-gateway 13100:80
+```
+
+Open the dashboards and status pages while the relevant port-forward is
+running:
+
+| Page | Local URL |
+|---|---|
+| Payment Service Grafana dashboard | [http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1) |
+| Grafana Explore for Loki | [http://localhost:13000/explore](http://localhost:13000/explore) |
+| Prometheus alerts | [http://localhost:19091/alerts](http://localhost:19091/alerts) |
+| Prometheus targets | [http://localhost:19091/targets](http://localhost:19091/targets) |
+| Prometheus query page | [http://localhost:19091/query](http://localhost:19091/query) |
+| Alertmanager | [http://localhost:9093](http://localhost:9093) |
+
+Grafana username: `admin`. In PowerShell, get its local chart password
+with this one-liner:
+
+```powershell
+kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | %{ [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
+```
+
+In Bash, use:
+
+```bash
+kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 --decode
+```
+
+For payment logs, open Grafana Explore, select the Loki data source, and
+run `{namespace="demo-app",container="payment-service"} | json`.
 
 ## 4.2 Loki and log collection
 
--   [ ] Pin Loki chart version.
--   [ ] Configure local single-binary/monolithic deployment.
--   [ ] Deploy Loki.
--   [ ] Deploy Grafana Alloy.
--   [ ] Configure Kubernetes container log discovery.
--   [ ] Configure log forwarding to Loki.
--   [ ] Verify payment-service logs in Loki.
--   [ ] Add structured log fields.
--   [ ] Configure retention appropriate for local development.
--   [ ] Test Loki unavailability behavior.
+-   [x] Pin Loki chart version.
+-   [x] Configure local single-binary/monolithic deployment.
+-   [x] Deploy Loki.
+-   [x] Deploy Grafana Alloy.
+-   [x] Configure Kubernetes container log discovery.
+-   [x] Configure log forwarding to Loki.
+-   [x] Verify payment-service logs in Loki.
+-   [x] Add structured log fields.
+-   [x] Configure retention appropriate for local development.
+-   [x] Test Loki unavailability behavior and recovery.
+
+### Progress notes and commands
+
+Alloy discovers Kubernetes pod logs and forwards them to Loki. A LogQL
+query returned real payment-pod JSON records containing `request_id`,
+`method`, `path`, `status_code`, and `duration_ms`. During a controlled
+Loki outage the payment service stayed healthy and Alloy logged tailer
+retries while the Loki pod was absent. After recovery, Loki returned
+payment-service streams and entries again. The local Uvicorn process is
+only a code-debugging path; Alloy collects from the Kubernetes container.
+
+```powershell
+helm repo add grafana-community https://grafana-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+helm upgrade --install loki grafana-community/loki --version 21.6.5 --namespace monitoring --values infrastructure/monitoring/loki/values.yaml --wait --timeout 10m
+helm upgrade --install alloy grafana/alloy --version 1.16.0 --namespace monitoring --values infrastructure/monitoring/alloy/values.yaml --wait --timeout 10m
+kubectl get pods -n monitoring -l app.kubernetes.io/name=alloy
+kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --tail=100
+```
+
+### Completed task: JSON request logging
+
+Implementation reference for `sample-app/app/main.py`: these imports
+support the request logging middleware:
+
+```python
+import json
+import logging
+import time
+```
+
+`main.py` exposes the FastAPI ASGI object as `app`; it does not start an
+HTTP server by itself. Do not run `python sample-app/app/main.py` to
+launch it. For optional local debugging from the repository root, use a
+virtual environment and Uvicorn on port 8001. Use port 8000 for the
+Kubernetes port-forward when available; if 8000 is already occupied,
+forward the Service to local port 8002 instead:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r sample-app\requirements.txt
+python -m uvicorn app.main:app --app-dir sample-app --host 127.0.0.1 --port 8001 --access-log
+```
+
+The Uvicorn terminal should display the JSON request log lines after
+requests. This local process does not feed Alloy; verify Loki using the
+container deployment after rebuilding and redeploying below.
+
+### Local health-check evidence and PowerShell command separation
+
+The project owner verified `http://127.0.0.1:8001/health`; it returned
+`{"status":"ok"}` and the terminal output showed an `X-Request-ID`
+response header. The two screenshots show the same successful response
+in raw and pretty-printed browser views.
+
+<p><strong>Local health endpoint response.</strong></p>
+<img src="docs/observability/evidence/payment-service-health-response-raw.png" alt="Raw JSON health response from the local FastAPI app" width="700">
+
+<p><strong>The same health response with browser pretty-print enabled.</strong></p>
+<img src="docs/observability/evidence/payment-service-health-response-pretty.png" alt="Pretty-printed JSON health response from the local FastAPI app" width="700">
+
+The pasted PowerShell error came from pasting multiple commands together
+without a newline or separator. PowerShell joined
+`sample-app\requirements.txt` and `docker` into a single invalid path,
+then interpreted later Python `-m` arguments as `kubectl` arguments.
+Run each command in its own prompt, waiting for it to finish before the
+next one:
+
+```powershell
+& 'C:\Users\shour\AppData\Local\Python\pythoncore-3.15-64\python.exe' -m pip install -r .\sample-app\requirements.txt
+```
+
+```powershell
+& 'C:\Users\shour\AppData\Local\Python\pythoncore-3.15-64\python.exe' -m uvicorn app.main:app --app-dir .\sample-app --host 127.0.0.1 --port 8001 --access-log
+```
+
+Keep the second command running in its own terminal. To stop it, press
+`Ctrl+C`; run request checks from a second terminal. Never paste
+`pip install`, `docker build`, image loading, and rollout as adjacent
+commands without explicit separators, and do not continue to image load
+or rollout if `docker build` fails.
+
+After `app = FastAPI(...)`, add a logger and middleware. This logs only
+request metadata; it deliberately excludes request/response bodies.
+
+```python
+logger = logging.getLogger("payment_service")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+if not logger.handlers:
+    logger.addHandler(logging.StreamHandler())
+
+
+@app.middleware("http")
+async def log_request(request, call_next):
+    request_id = request.headers.get("x-request-id") or str(uuid4())
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["x-request-id"] = request_id
+        return response
+    finally:
+        logger.info(
+            json.dumps(
+                {
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
+                separators=(",", ":"),
+            )
+        )
+```
+
+The project owner reports the following image build, load, and rollout
+completed successfully. These commands reproduce that deployment. Keep
+each command separate so later commands do not run after an error:
+
+```powershell
+docker build -t opspilot/payment-service:0.1.0 -f sample-app/dockerfile sample-app
+kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
+kubectl rollout restart deployment/payment-service -n demo-app
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+```
+
+**Docker build troubleshooting note:** An earlier build attempt returned
+`failed to read dockerfile: open dockerfile: no such file or directory`,
+but subsequent semicolon-separated `kind load` and rollout commands still
+executed. Because `;` does not stop PowerShell after failure, that rollout
+could have used the previously loaded image. The tracked path is lowercase
+`sample-app/dockerfile`; build it successfully before loading. The guarded
+command in Section 3.2 only loads the image if the build exits successfully.
+The current local image inspect and live pod verify the tag is present and
+running; they do not by themselves prove that every build invocation succeeded.
+
+```powershell
+docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\dockerfile .\sample-app
+```
+
+After a successful build, load and roll it out:
+
+```powershell
+kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
+kubectl rollout restart deployment/payment-service -n demo-app
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+```
+
+Confirm the deployed workload references the intended tag and has a
+ready pod:
+
+```powershell
+kubectl get deployment payment-service -n demo-app -o jsonpath='{.spec.template.spec.containers[0].image}{"`n"}'
+kubectl get pods -n demo-app -l app=payment-service -o wide
+```
+
+Generate sample requests. If local port 8000 is occupied, forward the
+Kubernetes Service to port 8002. Leave this running in one terminal:
+
+```powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+```
+
+In a second terminal, send sample requests:
+
+```powershell
+1..20 | ForEach-Object { Invoke-RestMethod -Method Post -Uri http://localhost:8002/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}' | Out-Null; Start-Sleep -Milliseconds 250 }
+```
+
+Check the container output for JSON records and an `x-request-id` response
+header:
+
+```powershell
+$pod = kubectl get pods -n demo-app -l app=payment-service -o jsonpath='{.items[0].metadata.name}'; kubectl logs -n demo-app $pod --since=5m
+Invoke-WebRequest -Uri http://localhost:8002/health | Select-Object -ExpandProperty Headers
+```
+
+In Grafana **Explore**, select Loki and run:
+
+```logql
+{namespace="demo-app", container="payment-service"} | json
+```
+
+Verify the parsed `request_id`, `method`, `path`, `status_code`, and
+`duration_ms` fields. The structured log query was verified against the
+deployed payment container and is included in the evidence below.
+
+<p><strong>Loki returned payment-service streams containing JSON request metadata.</strong></p>
+<img src="docs/observability/evidence/loki-structured-log-query.png" alt="Loki query response with structured payment-service request logs" width="900">
+
+If the pod logs show JSON but the Loki query returns nothing, check Alloy
+first and retry the broad namespace query before narrowing to the
+container label:
+
+```powershell
+kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --since=10m --tail=200
+```
+
+```logql
+{namespace="demo-app"}
+```
+
+The Loki outage/recovery check passed. The application continued serving
+health requests while Loki was down; Alloy retried tailing after the pod
+disappeared, and new application records were queryable after recovery.
+
+For a controlled local Loki-outage check, first identify the StatefulSet
+name, temporarily scale it to zero, observe Alloy's failed-push/retry
+logs, and restore the same StatefulSet to one replica:
+
+```powershell
+kubectl get statefulsets -n monitoring
+kubectl scale statefulset/loki -n monitoring --replicas=0
+kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --since=5m --tail=100
+kubectl scale statefulset/loki -n monitoring --replicas=1
+kubectl rollout status statefulset/loki -n monitoring --timeout=180s
+```
+
+The tested outage showed Alloy tailer retries while the Loki pod was
+absent. New logs were queryable after recovery; do not assume every line
+created during an outage is buffered indefinitely.
+
+After restoration, confirm Loki is Ready and query the payment namespace
+in Grafana Explore or the Loki API. The recovery query passed in this run.
 
 ## 4.3 Grafana dashboards
 
--   [ ] Configure Prometheus data source.
--   [ ] Configure Loki data source.
--   [ ] Create payment-service overview dashboard.
--   [ ] Add request rate panel.
--   [ ] Add HTTP error rate panel.
--   [ ] Add p95 and p99 latency panels.
--   [ ] Add CPU and memory panels.
--   [ ] Add pod restart panel.
--   [ ] Export dashboards as JSON.
--   [ ] Store dashboard JSON in Git.
+-   [x] Configure Prometheus data source.
+-   [x] Configure Loki data source.
+-   [x] Create payment-service overview dashboard.
+-   [x] Add request rate panel.
+-   [x] Add HTTP error rate panel.
+-   [x] Add p95 and p99 latency panels.
+-   [x] Add CPU and memory panels.
+-   [x] Add pod restart panel.
+-   [x] Store dashboard JSON in the repository.
 
-**Acceptance criteria:** Metrics and logs are queryable; alert rules
-fire from real sample-app behavior; dashboards can be recreated from
-version-controlled files.
+The dashboard JSON is [`infrastructure/monitoring/grafana/dashboards/payment-service-overview.json`](infrastructure/monitoring/grafana/dashboards/payment-service-overview.json). It contains eight panels: request rate, 5xx rate, p95 and p99 latency, CPU, memory, restarts, and structured Loki logs. The Prometheus and Loki datasource UIDs are fixed as `prometheus` and `loki` in `infrastructure/monitoring/prometheus/values.yaml`.
+
+Grafana data sources:
+
+- Prometheus: `http://kube-prometheus-stack-prometheus.monitoring:9090/`
+- Loki: `http://loki-gateway.monitoring.svc.cluster.local`
+
+Recreate the dashboard by applying its labelled ConfigMap, then verify Grafana sees it and both data sources are healthy:
+
+```powershell
+kubectl create configmap payment-service-dashboard -n monitoring --from-file=payment-service-overview.json=infrastructure/monitoring/grafana/dashboards/payment-service-overview.json --dry-run=client -o yaml | kubectl label --local -f - grafana_dashboard=1 --overwrite -o yaml | kubectl apply -f -
+kubectl rollout restart deployment/kube-prometheus-stack-grafana -n monitoring
+kubectl rollout status deployment/kube-prometheus-stack-grafana -n monitoring --timeout=180s
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
+```
+
+**Verified:** Grafana `/api/health` returned `database=ok`; its dashboard API returned `Payment Service Overview` with eight panels. Prometheus and Loki datasource health endpoints both returned `OK`. The Loki panel uses `{namespace="demo-app",container="payment-service"} | json`.
+
+Open the running dashboard directly at
+[http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1).
+
+<p><strong>Static dashboard data preview from the tracked Grafana JSON and live Prometheus/Loki queries; this is not a screenshot of Grafana's browser UI.</strong></p>
+<img src="docs/observability/evidence/grafana-payment-dashboard.png" alt="Static API-backed preview of the eight-panel payment-service dashboard and structured Loki logs" width="900">
+
+Grafana's render endpoint returned HTTP 500 in this local setup, so the
+image is explicitly labelled as a data preview rather than a browser
+capture. The dashboard itself was confirmed through the Grafana API and
+recreated from the Git-tracked JSON file above.
+
+| Panel | PromQL |
+|---|---|
+| Request rate | `sum(rate(http_requests_total{namespace="demo-app",service="payment-service"}[5m]))` |
+| HTTP 5xx rate (%) | `100 * sum(rate(http_requests_total{namespace="demo-app",service="payment-service",status="5xx"}[5m])) / clamp_min(sum(rate(http_requests_total{namespace="demo-app",service="payment-service"}[5m])), 0.001)` |
+| p95 latency | `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_highr_seconds_bucket{namespace="demo-app",service="payment-service"}[5m])))` |
+| p99 latency | `histogram_quantile(0.99, sum by (le) (rate(http_request_duration_highr_seconds_bucket{namespace="demo-app",service="payment-service"}[5m])))` |
+| CPU | `sum(rate(container_cpu_usage_seconds_total{namespace="demo-app",container="payment-service",image!=""}[5m]))` |
+| Memory | `sum(container_memory_working_set_bytes{namespace="demo-app",container="payment-service",image!=""})` |
+| Pod restarts | `max(kube_pod_container_status_restarts_total{namespace="demo-app",container="payment-service"})` |
+
+The dashboard JSON is tracked in Git and was provisioned from that version-controlled path.
+
+**Acceptance criteria:** Metrics and logs are queryable; alert rules fire from real sample-app behavior; dashboards can be recreated from version-controlled files. These checks passed in the current local cluster.
 
 # 5. Failure simulation
 
@@ -656,16 +1458,17 @@ detection through investigation, approval and verification in the UI.
 
 **Do not attempt all phases simultaneously.**
 
-Start with these tasks:
+The local cluster, sample payment service, and Phase 4 observability
+acceptance criteria are complete. Continue with **Phase 5: Failure
+simulation**:
 
-1.  [ ] Verify local prerequisites.
-2.  [ ] Create the GitHub repository.
-3.  [ ] Initialize the directory structure.
-4.  [ ] Create the kind cluster.
-5.  [ ] Verify two nodes are Ready.
-6.  [ ] Create the four namespaces.
-7.  [ ] Add and update Helm repositories.
+1.  [ ] Create a repeatable CrashLoopBackOff scenario and safe cleanup.
+2.  [ ] Create a CPU saturation scenario and observe telemetry.
+3.  [ ] Create a memory growth scenario and observe telemetry.
+4.  [ ] Add database timeout and bad deployment scenarios.
+5.  [ ] Record expected metrics, logs, events, and alerts for each scenario.
+6.  [ ] Verify cleanup leaves unrelated namespaces and host workloads untouched.
 
-**Next milestone:** Build and deploy the sample payment-service before
-introducing Claude. OpsPilot needs a real, observable system to
-investigate.
+Continue numerically through Phases 6–17 after these scenarios are
+repeatable and documented. Keep later phase checkboxes open until their
+implementation and verification are complete.
