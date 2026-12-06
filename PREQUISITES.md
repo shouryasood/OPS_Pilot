@@ -2,7 +2,7 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> Current project status (verified 2026-12-06): the kind cluster, payment-service deployment, Phase 4 observability stack, and Phase 5 failure scenarios have been exercised. The Phase 6 backend foundation has been implemented under `backend/`; install/test/container-build steps are documented in [TODO.md](TODO.md#61-fastapi-service) and remain to be verified. Keep local credentials out of Git.
+> Current project status (verified 2026-12-06): the kind cluster, payment-service, observability stack, failure scenarios, backend API, PostgreSQL, Redis, and queue worker have been exercised. Backend tests/lint, migration, readiness, worker restart, and PostgreSQL PVC persistence checks passed. See [TODO.md](TODO.md#62-database-and-queue) for commands. Keep local credentials out of Git.
 
 ## Machine requirements
 
@@ -133,7 +133,7 @@ backend/.venv/bin/python -m pip install -e 'backend[dev]'
 backend/.venv/bin/python -m pytest backend/tests
 ~~~
 
-To run the API locally, set the working directory to `backend` and run `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. The interactive API schema is at `http://127.0.0.1:8080/docs`; liveness and readiness are `/health/live` and `/health/ready`. PostgreSQL and Redis use local Kubernetes persistent volumes and Secret-backed credentials. Follow [TODO.md](TODO.md#62-database-and-queue) for database deployment, migration, worker, and restart checks.
+To run the API locally, set the working directory to `backend` and run `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. The interactive API schema is at `http://127.0.0.1:8080/docs`; liveness and readiness are `/health/live` and `/health/ready`. The tested local data stack uses PostgreSQL 16.6, Redis 7.4.2, the default `standard` local-path StorageClass, and namespace-scoped Kubernetes Secrets. Follow [TODO.md](TODO.md#62-database-and-queue) for database deployment, migration, worker, and restart checks.
 ## Needed in later phases
 
 | Tool / account | Needed when |

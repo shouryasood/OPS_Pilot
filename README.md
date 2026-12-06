@@ -1515,7 +1515,7 @@ The local kind cluster, namespaces, sample payment service, and Phase 4 observab
 
 ### Backend foundation
 
-The backend service under `backend/` includes validated environment settings, JSON structured logs, request ID middleware, safe exception responses, liveness and readiness endpoints, OpenAPI metadata, local frontend CORS configuration, API tests, and a non-root Dockerfile. The implementation is present; test and image-build results are pending.
+The backend service under `backend/` includes validated settings, JSON structured logs, request IDs, safe exception responses, database-aware readiness, OpenAPI metadata, local frontend CORS, API tests, SQLAlchemy, Alembic, and a non-root Dockerfile. Python 3.12 setup, five API tests, Ruff, and the local image build passed. PostgreSQL, Redis, and the queue worker are deployed in the local kind cluster; restart and PVC persistence checks passed.
 
 Create and install the isolated environment from the repository root:
 
@@ -1530,7 +1530,7 @@ Start the API from `backend/` with `python -m uvicorn app.main:app --reload --ho
 
 ### PostgreSQL and Redis
 
-The local PostgreSQL and Redis StatefulSets use persistent volume claims in `data`; API and worker workloads run in `opspilot`. Credentials are generated into the `data-credentials` Kubernetes Secret and are not stored in Git. Use [TODO.md](TODO.md#62-database-and-queue) for apply, migration, queue-probe, health-check, and restart commands.
+The local PostgreSQL and Redis StatefulSets use 2Gi and 1Gi persistent volume claims in `data`; API and worker workloads run in `opspilot`. PostgreSQL stores the `opspilot` database and a restricted `opspilot_app` role. Credentials are generated into namespace-scoped `data-credentials` Kubernetes Secrets and are not stored in Git. The async SQLAlchemy pool is capped at five connections plus two overflow connections. Alembic migration `0001_backend_metadata` is applied. PostgreSQL data survived a StatefulSet restart; the worker restarted and processed a new Redis probe. Use [TODO.md](TODO.md#62-database-and-queue) for apply, migration, queue-probe, health-check, and restart commands.
 ### Prerequisites
 
 -   Windows 11 with Docker Desktop and WSL2, or Linux/macOS.
