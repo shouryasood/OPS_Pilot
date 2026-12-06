@@ -16,7 +16,9 @@ logger.propagate = False
 if not logger.handlers:
     logger.addHandler(logging.StreamHandler())
 
-DEMO_FAILURES_ENABLED = os.getenv("OPSPILOT_DEMO_FAILURES", "false").lower() == "true"
+DEMO_FAILURES_ENABLED = (
+    os.getenv("OPSPILOT_DEMO_FAILURES", "false").lower() == "true"
+)
 
 
 @app.middleware("http")
@@ -73,6 +75,7 @@ def create_payment(payment: PaymentRequest):
 
 
 if DEMO_FAILURES_ENABLED:
+
     @app.get("/demo/fail")
     def demo_fail():
         raise HTTPException(
@@ -90,10 +93,21 @@ if DEMO_FAILURES_ENABLED:
         try:
             payload = await request.json()
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail="invalid JSON payload") from exc
-        if not isinstance(payload, dict) or not isinstance(payload.get("alerts", []), list):
-            raise HTTPException(status_code=400, detail="invalid Alertmanager payload")
-        return {"status": "accepted", "alerts_received": len(payload.get("alerts", []))}
+            raise HTTPException(
+                status_code=400,
+                detail="invalid JSON payload",
+            ) from exc
+        if not isinstance(payload, dict) or not isinstance(
+            payload.get("alerts", []), list
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="invalid Alertmanager payload",
+            )
+        return {
+            "status": "accepted",
+            "alerts_received": len(payload.get("alerts", [])),
+        }
 
 
 Instrumentator().instrument(app).expose(
