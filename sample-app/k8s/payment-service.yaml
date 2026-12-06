@@ -20,6 +20,9 @@ spec:
         - name: payment-service
           image: opspilot/payment-service:0.1.0
           imagePullPolicy: IfNotPresent
+          env:
+            - name: OPSPILOT_DEMO_FAILURES
+              value: "true"
           ports:
             - name: http
               containerPort: 8000

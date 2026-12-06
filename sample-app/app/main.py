@@ -1,15 +1,22 @@
 import json
 import logging
+import os
 import time
 from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
 
 app = FastAPI(title="OpsPilot Sample Payment Service")
 
 logger = logging.getLogger("payment_service")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+if not logger.handlers:
+    logger.addHandler(logging.StreamHandler())
+
+DEMO_FAILURES_ENABLED = os.getenv("OPSPILOT_DEMO_FAILURES", "false").lower() == "true"
 
 
 @app.middleware("http")
@@ -63,6 +70,30 @@ def create_payment(payment: PaymentRequest):
         "amount": payment.amount,
         "currency": payment.currency,
     }
+
+
+if DEMO_FAILURES_ENABLED:
+    @app.get("/demo/fail")
+    def demo_fail():
+        raise HTTPException(
+            status_code=500,
+            detail="controlled local demo failure",
+        )
+
+    @app.get("/demo/slow")
+    def demo_slow():
+        time.sleep(1.0)
+        return {"status": "slow-demo"}
+
+    @app.post("/demo/alertmanager-webhook")
+    async def alertmanager_webhook(request: Request):
+        try:
+            payload = await request.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid JSON payload") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get("alerts", []), list):
+            raise HTTPException(status_code=400, detail="invalid Alertmanager payload")
+        return {"status": "accepted", "alerts_received": len(payload.get("alerts", []))}
 
 
 Instrumentator().instrument(app).expose(
