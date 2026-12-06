@@ -12,6 +12,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.logging_config import configure_logging
+from app.database import check_database
+from app.queue import enqueue_probe, ping_queue
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -124,5 +126,18 @@ async def liveness() -> dict[str, str]:
 
 @app.get("/health/ready", tags=["health"], summary="Check service readiness")
 async def readiness() -> dict[str, str]:
-    """Report readiness; dependency checks are added with persistence setup."""
+    """Report ready only when PostgreSQL and Redis can answer health checks."""
+    try:
+        await check_database()
+        await ping_queue()
+    except Exception as exc:
+        logger.warning("readiness_check_failed", error_type=type(exc).__name__)
+        return JSONResponse(status_code=503, content={"status": "not_ready"})
     return {"status": "ready"}
+
+
+@app.post("/jobs/probe", status_code=202, tags=["jobs"])
+async def enqueue_probe_job() -> dict[str, str]:
+    """Queue a harmless Redis worker probe and return its identifier."""
+    job_id = await enqueue_probe()
+    return {"status": "queued", "job_id": job_id}

@@ -5,7 +5,12 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_liveness_and_readiness() -> None:
+def test_liveness_and_readiness(monkeypatch) -> None:
+    async def ready() -> None:
+        return None
+
+    monkeypatch.setattr("app.main.check_database", ready)
+    monkeypatch.setattr("app.main.ping_queue", ready)
     assert client.get("/health/live").json() == {"status": "ok"}
     assert client.get("/health/ready").json() == {"status": "ready"}
 

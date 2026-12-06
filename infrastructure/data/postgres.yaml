@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql
+  namespace: data
+  labels: {app.kubernetes.io/name: postgresql}
+spec:
+  selector: {app.kubernetes.io/name: postgresql}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgresql-bootstrap
+  namespace: data
+data:
+  01-create-app-role.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -v app_password="$OPSPILOT_APP_PASSWORD" <<'SQL'
+    CREATE ROLE opspilot_app LOGIN PASSWORD :'app_password';
+    REVOKE ALL ON DATABASE opspilot FROM PUBLIC;
+    GRANT CONNECT ON DATABASE opspilot TO opspilot_app;
+    REVOKE ALL ON SCHEMA public FROM PUBLIC;
+    ALTER SCHEMA public OWNER TO opspilot_app;
+    SQL
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgresql
+  namespace: data
+  labels: {app.kubernetes.io/name: postgresql}
+spec:
+  serviceName: postgresql
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: postgresql}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: postgresql}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgresql
+          image: postgres:16.6-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: opspilot
+            - name: POSTGRES_USER
+              value: postgres_admin
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: data-credentials, key: postgres-password}
+            - name: OPSPILOT_APP_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: data-credentials, key: app-password}
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: bootstrap, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+          startupProbe:
+            exec: {command: ["sh", "-c", "pg_isready -U postgres_admin -d opspilot"]}
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec: {command: ["sh", "-c", "pg_isready -U postgres_admin -d opspilot"]}
+            periodSeconds: 5
+          livenessProbe:
+            exec: {command: ["sh", "-c", "pg_isready -U postgres_admin -d opspilot"]}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+            runAsNonRoot: true
+            runAsUser: 70
+      volumes:
+        - name: bootstrap
+          configMap:
+            name: postgresql-bootstrap
+            defaultMode: 0555
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 2Gi}

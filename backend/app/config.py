@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     environment: str = "local"
     log_level: str = "INFO"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    database_url: str = "postgresql+asyncpg://opspilot_app:local-only-change-me@postgresql.data.svc.cluster.local:5432/opspilot"
+    database_pool_size: int = Field(default=5, ge=1, le=20)
+    database_max_overflow: int = Field(default=5, ge=0, le=20)
+    redis_url: str = "redis://:local-only-change-me@redis.data.svc.cluster.local:6379/0"
 
     @field_validator("app_name", "environment")
     @classmethod
