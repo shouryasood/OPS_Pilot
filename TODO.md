@@ -238,9 +238,10 @@ health checks and exposes application metrics.
 -   [x] Verify Grafana pod readiness.
 -   [x] Configure payment-service scraping.
 -   [x] Verify application metrics appear in Prometheus.
--   [~] Define HTTP 5xx alert rule; troubleshoot its `UNKNOWN` evaluation.
--   [~] Define high-latency alert rule; troubleshoot its `UNKNOWN` evaluation.
--   [~] Define pod restart alert rule; troubleshoot its `UNKNOWN` evaluation.
+-   [x] Define HTTP 5xx alert rule and verify it evaluates.
+-   [x] Define high-latency alert rule and verify it evaluates.
+-   [x] Define pod restart alert rule and verify it evaluates.
+-   [ ] Trigger and verify each payment alert from controlled sample-app behavior.
 -   [ ] Configure Alertmanager receiver.
 -   [ ] Test webhook delivery.
 -   [ ] Document alert labels and annotations.
@@ -248,14 +249,14 @@ health checks and exposes application metrics.
 ### Progress notes and commands
 
 The project owner reports that the stack is installed and its main pods
-are ready. The supplied Prometheus screenshots show the payment-service
-ServiceMonitor target `1 / 1 up`, four `http_requests_total` series, and
-the three payment-service alert rules loaded. The rule group is shown as
-`UNKNOWN (3)`, so rule definition is present but successful evaluation
-has not yet been demonstrated. The screenshots also show several kind
-control-plane scrape targets down; investigate or disable those targets
-for this local cluster rather than treating every red target as an app
-failure.
+are ready. The payment-service ServiceMonitor is `1 / 1 up`. The latest
+screenshots show four request-counter series, 22 latency histogram bucket
+series, and a payment container restart counter of `0`. All three
+payment-service rules now show `INACTIVE (3)`, confirming successful
+evaluation while their conditions are false. The earlier `UNKNOWN (3)`
+state is resolved. The screenshots also show firing built-in cluster
+alerts and failed kind control-plane scrape targets; triage these local
+cluster signals separately from the payment-service rules.
 
 Commands used to add the chart repositories, install the pinned chart,
 and inspect monitoring workloads:
@@ -277,12 +278,14 @@ kubectl get servicemonitor,prometheusrule -n demo-app
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
 ```
 
-In Prometheus, confirm the ServiceMonitor target is `UP`, query
-`http_requests_total`, then open **Alerts** and expand the
-`payment-service` group. For any `UNKNOWN` rule, open the rule details
-and inspect its evaluation error before proceeding. Do not mark alert
-acceptance complete until rules evaluate and the intended alerts have
-been triggered from sample-app behavior.
+In Prometheus, confirm the ServiceMonitor target is `UP`, query the
+request, histogram, and restart selectors, then open **Alerts** and
+expand the `payment-service` group. `INACTIVE` is a valid evaluation
+state when no condition is met; the current screenshots show all three
+rules inactive. Alert firing behavior is still unverified. If a rule
+returns to `UNKNOWN`, inspect its rule details and evaluation error.
+Do not mark alert acceptance complete until each intended alert has
+been triggered from controlled sample-app behavior and delivered.
 
 ### Next: resolve and validate payment alerts
 
@@ -335,12 +338,17 @@ alertmanager:
     global:
       resolve_timeout: 5m
     route:
-      receiver: local-webhook
+      receiver: "null"
       group_by: [alertname, service, severity]
       group_wait: 10s
       group_interval: 1m
       repeat_interval: 1h
+      routes:
+        - matchers:
+            - 'service="payment-service"'
+          receiver: local-webhook
     receivers:
+      - name: "null"
       - name: local-webhook
         webhook_configs:
           - url: "https://webhook.site/REPLACE-WITH-YOUR-UNIQUE-ID"
@@ -360,6 +368,98 @@ Document `alertname`, `severity`, `service`, `team`, `summary`,
 `description`, and `runbook_url` in `docs/operations/alerts.md` after
 verifying the delivered payload.
 
+Before writing the local receiver file, make sure it will not be
+committed. This repo may not yet have a `.gitignore`:
+
+```powershell
+if (-not (Test-Path .gitignore)) { New-Item -ItemType File .gitignore | Out-Null }
+if (-not (Select-String -Path .gitignore -Pattern '^infrastructure/monitoring/prometheus/alertmanager\.local\.yaml$' -Quiet)) { Add-Content .gitignore 'infrastructure/monitoring/prometheus/alertmanager.local.yaml' }
+```
+
+Save the YAML above as
+`infrastructure/monitoring/prometheus/alertmanager.local.yaml` with your
+private request-bin URL replacing the placeholder. Apply it with the
+existing version-pinned release command above. Leave the port-forward
+running, then open `http://localhost:9093` to confirm Alertmanager is
+healthy and the route/receiver are loaded. When a payment alert reaches
+`FIRING`, verify that the request bin receives its webhook payload; after
+recovery, verify a resolved payload too.
+
+### Add local-only failure behavior and fire the rules
+
+The payment app has no built-in 5xx or slow route. Add two endpoints that
+are only registered when an explicit local-demo environment flag is
+enabled. In `sample-app/app/main.py`, add `import os` and include
+`HTTPException` in the FastAPI import, then add:
+
+```python
+DEMO_FAILURES_ENABLED = os.getenv("OPSPILOT_DEMO_FAILURES", "false").lower() == "true"
+
+if DEMO_FAILURES_ENABLED:
+    @app.get("/demo/fail")
+    def demo_fail():
+        raise HTTPException(status_code=500, detail="controlled local demo failure")
+
+    @app.get("/demo/slow")
+    def demo_slow():
+        time.sleep(1.0)
+        return {"status": "slow-demo"}
+```
+
+In `sample-app/k8s/payment-service.yaml`, add this under the
+`payment-service` container so it is enabled in the local kind demo only:
+
+```yaml
+env:
+  - name: OPSPILOT_DEMO_FAILURES
+    value: "true"
+```
+
+Rebuild and deploy the changed sample image, running these one at a time:
+
+```powershell
+docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\Dockerfile .\sample-app
+kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
+kubectl apply -f sample-app/k8s/payment-service.yaml
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+```
+
+Keep the payment port-forward open at `localhost:8002` (local 8002 to
+Service 8000). Generate enough 5xx traffic to exceed the 5% rule threshold:
+
+```powershell
+1..60 | ForEach-Object { try { Invoke-RestMethod http://localhost:8002/demo/fail | Out-Null } catch {}; Start-Sleep -Milliseconds 200 }
+```
+
+For the p95 latency rule, send 60 slow requests. Each takes about one
+second; wait at least 2–3 minutes after the loop for the rule's `for: 2m`
+period and Prometheus evaluation:
+
+```powershell
+1..60 | ForEach-Object { Invoke-RestMethod http://localhost:8002/demo/slow | Out-Null }
+```
+
+For the restart rule, terminate the app process inside its container; do
+not merely delete the Pod, because a replacement Pod starts with a fresh
+restart counter:
+
+```powershell
+$pod = kubectl get pods -n demo-app -l app=payment-service -o jsonpath='{.items[0].metadata.name}'; kubectl exec -n demo-app $pod -c payment-service -- sh -c 'kill -TERM 1'
+```
+
+Check container restart count and the Prometheus **Alerts** page:
+
+```powershell
+kubectl get pods -n demo-app -l app=payment-service
+```
+
+Verify each alert transitions to `FIRING` and reaches the webhook. Then
+stop sending failure requests and wait for the five-minute rate window
+and alert `for` periods to clear; verify the alerts return to `INACTIVE`
+and a resolved webhook arrives. The restart counter alert can remain
+active for its 10-minute `increase()` window. Test paths must stay
+disabled outside this local sample-app deployment.
+
 Screenshot evidence supplied by the project owner:
 
 <p><strong>Payment-service scrape target is UP; some local kind control-plane targets are DOWN.</strong></p>
@@ -370,6 +470,51 @@ Screenshot evidence supplied by the project owner:
 
 <p><strong>The three payment-service rule definitions are loaded, but their group reports UNKNOWN.</strong></p>
 <img src="docs/observability/evidence/prometheus-payment-alert-rules.png" alt="Prometheus alert rules showing payment rules UNKNOWN and unrelated built-in local-cluster alerts" width="900">
+
+Latest verification screenshots (the earlier `UNKNOWN` screenshot above
+is retained as historical troubleshooting evidence):
+
+<p><strong>Request counter selectors return four payment-service series.</strong></p>
+<img src="docs/observability/evidence/payment-request-metric-series.png" alt="Prometheus returns payment-service request counter series for ready, health, metrics, and payments endpoints" width="900">
+
+<p><strong>Latency histogram selector returns bucket series for percentile calculations.</strong></p>
+<img src="docs/observability/evidence/payment-latency-histogram-series.png" alt="Prometheus returns payment-service request latency histogram bucket series" width="900">
+
+<p><strong>Container restart metric exists and currently has value zero.</strong></p>
+<img src="docs/observability/evidence/payment-container-restart-metric.png" alt="Prometheus shows the payment-service container restart counter at zero" width="900">
+
+<p><strong>All three payment-service alert rules now evaluate as INACTIVE.</strong></p>
+<img src="docs/observability/evidence/payment-alert-rules-inactive.png" alt="Prometheus alert page showing all three payment-service rules inactive" width="900">
+
+The latest alert page also shows firing built-in alerts such as
+`TargetDown`, `etcdMembersDown`, `etcdInsufficientMembers`,
+`KubePodCrashLooping`, and `KubePodNotReady`. Check their matching
+targets and pods; do not dismiss them as expected until the local kind
+configuration explains each one. `Watchdog` is a default heartbeat
+alert, not a payment-service incident.
+
+### Local port-forward map
+
+These are the local ports used in the current walkthrough. If a local
+port is already occupied, reuse its existing forward or choose another
+free local port and update the browser/request URL accordingly.
+
+| Purpose | Local address/port | Kubernetes target |
+|---|---|---|
+| Direct local Uvicorn debug server | `127.0.0.1:8001` | Host process, not Kubernetes |
+| Payment Service | `localhost:8002` | `demo-app/payment-service:8000` |
+| Prometheus | `localhost:9091` | `monitoring/...prometheus:9090` |
+| Alertmanager | `localhost:9093` | `monitoring/...alertmanager:9093` |
+| Grafana | `localhost:3000` | `monitoring/...grafana:80` |
+
+Commands:
+
+```powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9091:9090
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
+```
 
 ## 4.2 Loki and log collection
 
@@ -585,10 +730,12 @@ kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --since=10m --tail=20
 {namespace="demo-app"}
 ```
 
-After log verification, continue with the open Phase 4 items: inspect the
-`UNKNOWN` rule evaluation errors in Prometheus, configure and test the
-Alertmanager webhook receiver, and build/export the Grafana dashboard.
-Do not start Phase 5 until Phase 4 acceptance criteria are satisfied.
+After log verification, continue with the open Phase 4 items: trigger
+the payment rules from controlled sample-app behavior, configure and
+test the Alertmanager webhook receiver, test Loki outage/recovery, and
+build/export the Grafana dashboard. The latest screenshot confirms the
+payment rule group evaluates as `INACTIVE`; the prior `UNKNOWN` state is
+resolved. Do not start Phase 5 until Phase 4 acceptance criteria pass.
 
 For a controlled local Loki-outage check, first identify the StatefulSet
 name, temporarily scale it to zero, observe Alloy's failed-push/retry
@@ -605,6 +752,10 @@ kubectl rollout status statefulset/loki -n monitoring --timeout=180s
 Use the actual Loki StatefulSet name returned by the first command.
 Record whether logs created during the outage are eventually delivered;
 do not assume Alloy buffers them indefinitely.
+
+After restoration, confirm Loki is ready, generate new app requests, and
+query both outage-window and post-recovery logs in Grafana Explore. Save
+the observed behavior and recovery steps in the Loki runbook.
 
 ## 4.3 Grafana dashboards
 
@@ -638,7 +789,33 @@ URL `http://loki-gateway.monitoring.svc.cluster.local`, then create a
 dashboard with request rate, 5xx rate, p95/p99 latency, CPU, memory, pod
 restart, and Loki log panels. Export the dashboard JSON to
 `infrastructure/monitoring/grafana/dashboards/payment-service-overview.json`
-and provision it from the labelled dashboard ConfigMap workflow above.
+and provision it from the labelled dashboard ConfigMap workflow below.
+
+Use these Prometheus expressions for the panels (set the panel unit to
+requests/second, percent, seconds, cores, bytes, or count as applicable):
+
+| Panel | PromQL |
+|---|---|
+| Request rate | `sum by (handler) (rate(http_requests_total{namespace="demo-app",service="payment-service"}[5m]))` |
+| HTTP 5xx rate (%) | `100 * sum(rate(http_requests_total{namespace="demo-app",service="payment-service",status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{namespace="demo-app",service="payment-service"}[5m])), 0.001)` |
+| p95 latency | `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_highr_seconds_bucket{namespace="demo-app",service="payment-service"}[5m])))` |
+| p99 latency | `histogram_quantile(0.99, sum by (le) (rate(http_request_duration_highr_seconds_bucket{namespace="demo-app",service="payment-service"}[5m])))` |
+| CPU | `sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="demo-app",container="payment-service"}[5m]))` |
+| Memory | `sum by (pod) (container_memory_working_set_bytes{namespace="demo-app",container="payment-service"})` |
+| Pod restarts (15m) | `sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace="demo-app",container="payment-service"}[15m]))` |
+
+For the Loki panel, use `{namespace="demo-app", container="payment-service"} | json`.
+Export the dashboard JSON from Grafana to the path above. To recreate it
+from the repository, run:
+
+```powershell
+kubectl create configmap payment-service-dashboard -n monitoring --from-file=payment-service-overview.json=infrastructure/monitoring/grafana/dashboards/payment-service-overview.json --dry-run=client -o yaml | kubectl label --local -f - grafana_dashboard=1 --overwrite -o yaml | kubectl apply -f -
+```
+
+The kube-prometheus-stack dashboard sidecar is configured to watch
+ConfigMaps labelled `grafana_dashboard=1` across namespaces. Wait for the
+dashboard to appear after applying the ConfigMap, then verify its panels
+load from the checked-in JSON after a Grafana restart.
 
 **Acceptance criteria:** Metrics and logs are queryable; alert rules
 fire from real sample-app behavior; dashboards can be recreated from
