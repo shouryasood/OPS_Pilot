@@ -6,9 +6,11 @@
 > Status legend: `[ ]` Not started · `[x]` Completed · `[~]` In progress
 > · `[!]` Blocked
 >
-> Do not mark a task complete until its acceptance criteria have been
-> verified. This file is a plan, not a statement that the features
-> already exist.
+> Mark a task complete only after its acceptance criteria have been
+> verified. The local kind cluster and sample payment service through
+> deployment and smoke testing are reported complete by the project
+> owner. Observability is the current implementation focus; later phases
+> remain planned until their checks pass.
 
 ## Project metadata
 
@@ -140,23 +142,23 @@ and no local credentials.
 
 ## 2.1 kind cluster
 
--   [ ] Create `infrastructure/kind/cluster.yaml`.
--   [ ] Configure one control-plane node.
--   [ ] Configure one worker node.
+-   [x] Create `infrastructure/kind/cluster.yaml`.
+-   [x] Configure one control-plane node.
+-   [x] Configure one worker node.
 -   [ ] Configure required local port mappings.
--   [ ] Create the `opspilot` kind cluster.
--   [ ] Verify both nodes become `Ready`.
--   [ ] Verify current kubectl context is `kind-opspilot`.
+-   [x] Create the `opspilot` kind cluster.
+-   [x] Verify both nodes become `Ready`.
+-   [x] Verify current kubectl context is `kind-opspilot`.
 -   [ ] Document cluster deletion and recreation.
 -   [ ] Test cluster recreation from a clean state.
 
 ## 2.2 Namespaces and policies
 
--   [ ] Create `opspilot` namespace.
--   [ ] Create `monitoring` namespace.
--   [ ] Create `data` namespace.
--   [ ] Create `demo-app` namespace.
--   [ ] Add common labels.
+-   [x] Create `opspilot` namespace.
+-   [x] Create `monitoring` namespace.
+-   [x] Create `data` namespace.
+-   [x] Create `demo-app` namespace.
+-   [x] Add common labels.
 -   [ ] Define ServiceAccounts.
 -   [ ] Define least-privilege RBAC.
 -   [ ] Add default-deny NetworkPolicies where supported.
@@ -170,15 +172,15 @@ namespaces exist; no application requires cluster-admin.
 
 ## 3.1 Application implementation
 
--   [ ] Create Python FastAPI sample application.
--   [ ] Implement `GET /health`.
--   [ ] Implement `GET /ready`.
--   [ ] Implement `GET /metrics`.
--   [ ] Implement `POST /payments`.
+-   [x] Create Python FastAPI sample application.
+-   [x] Implement `GET /health`.
+-   [x] Implement `GET /ready`.
+-   [x] Implement `GET /metrics`.
+-   [x] Implement `POST /payments`.
 -   [ ] Add request IDs.
 -   [ ] Add structured JSON logs.
--   [ ] Add request latency instrumentation.
--   [ ] Add request count and HTTP status metrics.
+-   [x] Add request latency instrumentation.
+-   [x] Add request count and HTTP status metrics.
 -   [ ] Add configurable database dependency.
 -   [ ] Add deterministic test mode.
 -   [ ] Add graceful shutdown.
@@ -187,28 +189,28 @@ namespaces exist; no application requires cluster-admin.
 
 ## 3.2 Containerization
 
--   [ ] Create sample-app Dockerfile.
+-   [x] Create sample-app Dockerfile.
 -   [ ] Use a pinned base image.
--   [ ] Run as non-root.
+-   [x] Run as non-root.
 -   [ ] Add health-check behavior.
--   [ ] Build image locally.
+-   [x] Build image locally.
 -   [ ] Scan image with Trivy.
--   [ ] Load image into kind.
+-   [x] Load image into kind.
 -   [ ] Verify image is available to Kubernetes.
 
 ## 3.3 Kubernetes deployment
 
--   [ ] Create Deployment manifest.
--   [ ] Create Service manifest.
--   [ ] Configure readiness probe.
--   [ ] Configure liveness probe.
--   [ ] Set resource requests.
--   [ ] Set resource limits.
+-   [x] Create Deployment manifest.
+-   [x] Create Service manifest.
+-   [x] Configure readiness probe.
+-   [x] Configure liveness probe.
+-   [x] Set resource requests.
+-   [x] Set resource limits.
 -   [ ] Configure environment variables.
 -   [ ] Configure ServiceMonitor or scrape annotations.
--   [ ] Deploy to `demo-app`.
--   [ ] Verify pod readiness.
--   [ ] Test service access.
+-   [x] Deploy to `demo-app`.
+-   [x] Verify pod readiness.
+-   [x] Test service access.
 -   [ ] Document deployment and rollback.
 
 **Acceptance criteria:** Payment service runs in kind, responds to
@@ -710,16 +712,19 @@ detection through investigation, approval and verification in the UI.
 
 **Do not attempt all phases simultaneously.**
 
-Start with these tasks:
+The local cluster and sample payment service are reported complete.
+Continue with **Phase 4: Observability stack**:
 
-1.  [ ] Verify local prerequisites.
-2.  [ ] Create the GitHub repository.
-3.  [ ] Initialize the directory structure.
-4.  [ ] Create the kind cluster.
-5.  [ ] Verify two nodes are Ready.
-6.  [ ] Create the four namespaces.
-7.  [ ] Add and update Helm repositories.
+1.  [ ] Pin the kube-prometheus-stack chart version and add/update its Helm repository.
+2.  [ ] Create and review the chart values file.
+3.  [ ] Install Prometheus, Alertmanager and Grafana in `monitoring`.
+4.  [ ] Verify their pods are ready.
+5.  [ ] Configure and verify payment-service metric scraping.
+6.  [ ] Add and test HTTP 5xx, high-latency and pod-restart alerts.
+7.  [ ] Install Loki and Alloy; verify payment-service logs reach Loki.
+8.  [ ] Create and commit the Grafana dashboard JSON.
+9.  [ ] Verify metrics, logs and a test alert end to end.
 
-**Next milestone:** Build and deploy the sample payment-service before
-introducing Claude. OpsPilot needs a real, observable system to
-investigate.
+After Phase 4 acceptance criteria pass, proceed to **Phase 5: Failure
+simulation**, then continue numerically through Phases 6–17. Keep later
+phase checkboxes open until implementation and verification are complete.

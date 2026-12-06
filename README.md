@@ -1579,7 +1579,7 @@ kubectl apply -f infrastructure/kind/namespaces.yaml
 Build and load the sample service image, then deploy it:
 
 ``` powershell
-docker build -t opspilot/payment-service:0.1.0 -f sample-app/Dockerfile sample-app
+docker build -t opspilot/payment-service:0.1.0 -f sample-app/dockerfile sample-app
 kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
 kubectl apply -f sample-app/k8s/payment-service.yaml
 kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
