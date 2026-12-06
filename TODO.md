@@ -516,6 +516,34 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
 kubectl port-forward -n monitoring svc/loki-gateway 13100:80
 ```
 
+Open the dashboards and status pages while the relevant port-forward is
+running:
+
+| Page | Local URL |
+|---|---|
+| Payment Service Grafana dashboard | [http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1) |
+| Grafana Explore for Loki | [http://localhost:13000/explore](http://localhost:13000/explore) |
+| Prometheus alerts | [http://localhost:19091/alerts](http://localhost:19091/alerts) |
+| Prometheus targets | [http://localhost:19091/targets](http://localhost:19091/targets) |
+| Prometheus query page | [http://localhost:19091/query](http://localhost:19091/query) |
+| Alertmanager | [http://localhost:9093](http://localhost:9093) |
+
+Grafana username: `admin`. In PowerShell, get its local chart password
+with this one-liner:
+
+```powershell
+kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | %{ [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
+```
+
+In Bash, use:
+
+```bash
+kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 --decode
+```
+
+For payment logs, open Grafana Explore, select the Loki data source, and
+run `{namespace="demo-app",container="payment-service"} | json`.
+
 ## 4.2 Loki and log collection
 
 -   [x] Pin Loki chart version.
@@ -786,6 +814,9 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
 ```
 
 **Verified:** Grafana `/api/health` returned `database=ok`; its dashboard API returned `Payment Service Overview` with eight panels. Prometheus and Loki datasource health endpoints both returned `OK`. The Loki panel uses `{namespace="demo-app",container="payment-service"} | json`.
+
+Open the running dashboard directly at
+[http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1).
 
 <p><strong>Static dashboard data preview from the tracked Grafana JSON and live Prometheus/Loki queries; this is not a screenshot of Grafana's browser UI.</strong></p>
 <img src="docs/observability/evidence/grafana-payment-dashboard.png" alt="Static API-backed preview of the eight-panel payment-service dashboard and structured Loki logs" width="900">

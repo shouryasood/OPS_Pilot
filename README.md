@@ -1682,6 +1682,26 @@ dashboard and data-source APIs.
 | Grafana | 13000 (tested) | `monitoring` Service port 80 |
 | Loki gateway | 13100 (query evidence) | `monitoring` Service port 80 |
 
+#### Open the local observability pages
+
+These links work while their port-forwards from [`TODO.md`](TODO.md),
+Section 4.1, are running:
+
+| Page | Link |
+|---|---|
+| Payment Service dashboard | [Open Grafana dashboard](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1) |
+| Grafana Explore | [Open Explore](http://localhost:13000/explore) |
+| Prometheus alerts | [Open alerts](http://localhost:19091/alerts) |
+| Prometheus targets | [Open targets](http://localhost:19091/targets) |
+| Prometheus query page | [Open query](http://localhost:19091/query) |
+| Alertmanager | [Open Alertmanager](http://localhost:9093) |
+
+Grafana uses username `admin`. Retrieve its local chart password with
+`kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | %{ [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }` in PowerShell, or
+`kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 --decode` in Bash.
+To inspect Loki logs, open Grafana Explore, select the Loki data source,
+and query `{namespace="demo-app",container="payment-service"} | json`.
+
 Example forwards are listed in `TODO.md` Section 4.1. Reuse a forward
 that is already running; if a local port is occupied, select a free port
 and use that port in the browser or request URL.
