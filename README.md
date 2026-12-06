@@ -12,10 +12,12 @@ investigates infrastructure incidents, correlates observability data and
 deployment history, produces evidence-backed root-cause hypotheses, and
 proposes controlled remediation with human approval.**
 
-> Project status: planned / active development. Capabilities described
-> here are target design unless explicitly marked as implemented. Do not
-> interpret the architecture or acceptance criteria as evidence that a
-> feature is already working.
+> Project status: active development. The local kind cluster and sample
+> payment service have been completed and smoke-tested by the project
+> owner. The next milestone is the observability stack. Other capabilities
+> described here remain target design unless explicitly marked as
+> implemented; architecture and acceptance criteria alone do not show
+> that a feature is working.
 
 ------------------------------------------------------------------------
 
@@ -1509,8 +1511,12 @@ cardinality.
 
 ## 18. Local setup
 
-The following is the intended setup sequence. Exact commands and chart
-values should be pinned and validated as implementation files are added.
+This section records the current local development baseline and the next
+implementation phase. The project owner reports that the kind cluster,
+namespaces, payment-service image and Kubernetes deployment are in place
+and the service has been smoke-tested. The observability stack is the next
+milestone; do not mark its acceptance criteria complete until each check
+below has been performed.
 
 ### Prerequisites
 
@@ -1558,17 +1564,156 @@ Copy-Item .env.example .env
 
 Edit `.env` locally and provide required values. Never commit it.
 
-Create the local cluster once the kind configuration exists:
+Create the local cluster (skip if it is already running):
 
 ``` powershell
 kind create cluster --config infrastructure/kind/cluster.yaml --wait 5m
 ```
 
-Apply namespaces:
+Apply namespaces (safe to repeat):
 
 ``` powershell
 kubectl apply -f infrastructure/kind/namespaces.yaml
 ```
+
+Build and load the sample service image, then deploy it:
+
+``` powershell
+docker build -t opspilot/payment-service:0.1.0 -f sample-app/Dockerfile sample-app
+kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
+kubectl apply -f sample-app/k8s/payment-service.yaml
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+```
+
+Smoke-test the app by port-forwarding the service in one terminal. Use
+local port 8000 if it is free; if it is occupied, use 8002 as shown:
+
+``` powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+```
+
+Then, in another terminal:
+
+``` powershell
+Invoke-RestMethod http://localhost:8002/health; Invoke-RestMethod http://localhost:8002/ready; Invoke-RestMethod -Method Post -Uri http://localhost:8002/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}'
+```
+
+To run the FastAPI app directly on Windows for code debugging, use Uvicorn
+from the repository root; `main.py` defines the ASGI app but does not
+start a server when invoked with `python main.py`:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r sample-app\requirements.txt
+python -m uvicorn app.main:app --app-dir sample-app --host 127.0.0.1 --port 8001 --access-log
+```
+
+Use port 8001 for the local Uvicorn process. If local port 8000 is
+already occupied by an existing Kubernetes port-forward, reuse that
+forward instead of starting a duplicate. Otherwise, forward the app
+Service to port 8002:
+
+```powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+```
+
+Send app requests to `http://localhost:8002` through that forward. The
+local Uvicorn process is only for debugging; rebuild and redeploy the
+image to test Alloy and Loki, since they collect logs from the Kubernetes
+container. The project owner has confirmed the local
+`/health` response returns `{"status":"ok"}` and an `X-Request-ID`.
+PowerShell commands must be separated by newlines or semicolons; run the
+pip install, Uvicorn, Docker build, and Kubernetes rollout steps
+separately so a failed command does not allow later deployment commands
+to continue accidentally. The raw and pretty-printed health screenshots
+are embedded in `TODO.md` under Section 4.2.
+
+### Current milestone: Phase 4 observability complete
+
+Phase 4 was built and exercised against the local `kind-opspilot` cluster:
+
+- Prometheus scrapes the payment service and evaluates its alert rules.
+- Controlled `/demo/fail` and `/demo/slow` traffic fired the 5xx and p95
+  latency alerts; terminating the container process fired the restart alert.
+- Alertmanager routed payment alerts to the in-cluster sample receiver;
+  webhook requests were recorded by the app.
+- Loki and Alloy returned structured payment request logs. Loki was
+  stopped and restored; the app stayed healthy, Alloy retried, and logs
+  were queryable after recovery.
+- Grafana's Prometheus and Loki data sources passed health checks. The
+  eight-panel dashboard is versioned at
+  `infrastructure/monitoring/grafana/dashboards/payment-service-overview.json`
+  and was loaded from a labelled ConfigMap.
+
+The exact commands, results, and screenshots are in [`TODO.md`](TODO.md),
+Sections 4.1–4.3. Alert class labels use `2xx`, `4xx`, and `5xx`, so the
+5xx queries match `status="5xx"`.
+
+The supplied baseline screenshot showed some kind control-plane scrape
+targets down while the payment-service target was up. These local cluster
+signals are separate from the verified payment-service alerts.
+
+Proceed to **Phase 5: Failure simulation** in `TODO.md`. The local demo
+routes remain enabled by `OPSPILOT_DEMO_FAILURES=true` in the sample
+Deployment; the flag defaults to false in the application.
+
+![API-backed Prometheus alert evidence showing the payment 5xx and p95 alerts firing](docs/observability/evidence/payment-alerts-firing.png)
+
+The [Loki structured log query](docs/observability/evidence/loki-structured-log-query.png)
+and [5xx metric graph](docs/observability/evidence/payment-5xx-metric.png)
+are included with the detailed runbook in `TODO.md`.
+
+![Static API-backed preview of the payment-service Grafana dashboard](docs/observability/evidence/grafana-payment-dashboard.png)
+
+The dashboard image is a data preview from live Prometheus and Loki queries,
+not a Grafana browser capture. Grafana's render endpoint returned HTTP 500
+in this local setup; the dashboard itself was verified through Grafana's
+dashboard and data-source APIs.
+
+#### Local port-forward map
+
+| Purpose | Local port | Kubernetes target |
+|---|---:|---|
+| Direct local Uvicorn debugging | 8001 | Host process |
+| Payment Service | 8002 | `demo-app` Service port 8000 |
+| Prometheus | 19091 (tested) | `monitoring` Service port 9090 |
+| Alertmanager | 9093 | `monitoring` Service port 9093 |
+| Grafana | 13000 (tested) | `monitoring` Service port 80 |
+| Loki gateway | 13100 (query evidence) | `monitoring` Service port 80 |
+
+#### Open the local observability pages
+
+These links work while their port-forwards from [`TODO.md`](TODO.md),
+Section 4.1, are running:
+
+| Page | Link |
+|---|---|
+| Payment Service dashboard | [Open Grafana dashboard](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1) |
+| Grafana Explore | [Open Explore](http://localhost:13000/explore) |
+| Prometheus alerts | [Open alerts](http://localhost:19091/alerts) |
+| Prometheus targets | [Open targets](http://localhost:19091/targets) |
+| Prometheus query page | [Open query](http://localhost:19091/query) |
+| Alertmanager | [Open Alertmanager](http://localhost:9093) |
+
+Grafana uses username `admin`. Retrieve its local chart password with
+`kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | %{ [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }` in PowerShell, or
+`kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 --decode` in Bash.
+To inspect Loki logs, open Grafana Explore, select the Loki data source,
+and query `{namespace="demo-app",container="payment-service"} | json`.
+
+Example forwards are listed in `TODO.md` Section 4.1. Reuse a forward
+that is already running; if a local port is occupied, select a free port
+and use that port in the browser or request URL.
+
+Phase 4 evidence screenshots and reproduction commands are recorded in
+`TODO.md` under Sections 4.1–4.3. The local test receiver is not a
+production alert destination.
+
+Record the exact chart versions, values files, and verification commands
+in the repository as these components are implemented. Once these checks
+pass, continue to Section 21's v0.2 observability exit criteria and the
+failure-simulation tasks in `TODO.md`.
 
 Deployments and `make` targets should be documented as they become
 implemented. Do not assume a command works merely because it appears in

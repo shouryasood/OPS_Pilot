@@ -1,0 +1,3 @@
+kube-prometheus-stack=92.10.0
+loki=21.6.5
+alloy=1.16.0

@@ -1,0 +1,25 @@
+{
+  "annotations": {"list": [{"builtIn": 1, "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "enable": true, "hide": true, "iconColor": "rgba(0, 211, 255, 1)", "name": "Annotations & Alerts", "type": "dashboard"}]},
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {"datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "reqps", "color": {"mode": "palette-classic"}}, "overrides": []}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "id": 1, "targets": [{"expr": "sum(rate(http_requests_total{namespace=\"demo-app\",service=\"payment-service\"}[5m]))", "legendFormat": "requests/sec", "refId": "A"}], "title": "Request rate", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "id": 2, "targets": [{"expr": "100 * sum(rate(http_requests_total{namespace=\"demo-app\",service=\"payment-service\",status=\"5xx\"}[5m])) / clamp_min(sum(rate(http_requests_total{namespace=\"demo-app\",service=\"payment-service\"}[5m])), 0.001)", "legendFormat": "5xx %", "refId": "A"}], "title": "HTTP 5xx rate", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "id": 3, "targets": [{"expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_highr_seconds_bucket{namespace=\"demo-app\",service=\"payment-service\"}[5m])))", "legendFormat": "p95", "refId": "A"}], "title": "p95 request latency", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "id": 4, "targets": [{"expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_highr_seconds_bucket{namespace=\"demo-app\",service=\"payment-service\"}[5m])))", "legendFormat": "p99", "refId": "A"}], "title": "p99 request latency", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "cores", "min": 0}, "overrides": []}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "id": 5, "targets": [{"expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"demo-app\",container=\"payment-service\",image!=\"\"}[5m]))", "legendFormat": "CPU cores", "refId": "A"}], "title": "CPU usage", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "id": 6, "targets": [{"expr": "sum(container_memory_working_set_bytes{namespace=\"demo-app\",container=\"payment-service\",image!=\"\"})", "legendFormat": "memory", "refId": "A"}], "title": "Memory usage", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24}, "id": 7, "targets": [{"expr": "max(kube_pod_container_status_restarts_total{namespace=\"demo-app\",container=\"payment-service\"})", "legendFormat": "restarts", "refId": "A"}], "title": "Container restarts", "type": "timeseries"},
+    {"datasource": {"type": "loki", "uid": "loki"}, "fieldConfig": {"defaults": {}, "overrides": []}, "gridPos": {"h": 10, "w": 24, "x": 0, "y": 32}, "id": 8, "options": {"dedupStrategy": "none", "enableLogDetails": true, "prettifyLogMessage": false, "showCommonLabels": false, "showLabels": true, "showTime": true, "sortOrder": "Descending", "wrapLogMessage": true}, "targets": [{"expr": "{namespace=\"demo-app\",container=\"payment-service\"} | json", "queryType": "range", "refId": "A"}], "title": "Payment service structured logs", "type": "logs"}
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["opspilot", "payment-service", "observability"],
+  "time": {"from": "now-1h", "to": "now"},
+  "timezone": "browser",
+  "title": "Payment Service Overview",
+  "uid": "payment-service-overview",
+  "version": 1
+}
