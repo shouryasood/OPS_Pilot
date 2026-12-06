@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cpu-saturation
+  namespace: phase5-lab
+  labels:
+    app.kubernetes.io/part-of: opspilot
+    opspilot.ai/scenario: cpu-saturation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: phase5-cpu-saturation
+  template:
+    metadata:
+      labels:
+        app: phase5-cpu-saturation
+        opspilot.ai/scenario: cpu-saturation
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: cpu-saturation
+          image: opspilot/payment-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args: ["while True: pass"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

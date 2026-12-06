@@ -23,6 +23,12 @@ spec:
           env:
             - name: OPSPILOT_DEMO_FAILURES
               value: "true"
+            - name: OPSPILOT_DEMO_DB_HOST
+              value: phase5-db-blackhole.phase5-lab.svc.cluster.local
+            - name: OPSPILOT_DEMO_DB_PORT
+              value: "5432"
+            - name: OPSPILOT_DEMO_DB_TIMEOUT_SECONDS
+              value: "0.5"
           ports:
             - name: http
               containerPort: 8000

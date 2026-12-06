@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crashloop
+  namespace: phase5-lab
+  labels:
+    app.kubernetes.io/part-of: opspilot
+    opspilot.ai/scenario: crashloop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: phase5-crashloop
+  template:
+    metadata:
+      labels:
+        app: phase5-crashloop
+        opspilot.ai/scenario: crashloop
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: crashloop
+          image: opspilot/payment-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args: ["import sys; print('phase5 controlled crash loop', flush=True); sys.exit(1)"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 48Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

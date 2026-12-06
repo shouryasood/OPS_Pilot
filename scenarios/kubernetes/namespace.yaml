@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: phase5-lab
+  labels:
+    app.kubernetes.io/part-of: opspilot
+    opspilot.ai/scope: phase5-scenario
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: phase5-safety
+  namespace: phase5-lab
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "500m"
+    requests.memory: "384Mi"
+    limits.cpu: "1"
+    limits.memory: "512Mi"

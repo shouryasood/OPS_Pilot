@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: replica-shortage
+  namespace: phase5-lab
+  labels:
+    app.kubernetes.io/part-of: opspilot
+    opspilot.ai/scenario: replica-shortage
+spec:
+  replicas: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: phase5-replica-shortage
+  template:
+    metadata:
+      labels:
+        app: phase5-replica-shortage
+        opspilot.ai/scenario: replica-shortage
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: opspilot-worker
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: phase5-replica-shortage
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: payment-service
+          image: opspilot/payment-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args: ["import time; time.sleep(3600)"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 80m
+              memory: 48Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
