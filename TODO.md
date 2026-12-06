@@ -1336,6 +1336,67 @@ Invoke-RestMethod -Method Post http://127.0.0.1:18080/jobs/probe
 kubectl logs -n opspilot deployment/opspilot-worker --tail=30
 ~~~
 
+<h3 style="color:#1976D2">Local service links and database terminals · Material Blue 700</h3>
+
+These addresses are available while the matching port-forward command remains
+running in its own PowerShell terminal. Use database clients or the in-cluster
+CLI for PostgreSQL and Redis; they do not provide browser dashboards. Never
+commit passwords from Kubernetes Secrets.
+
+<table>
+<thead>
+<tr>
+<th style="background-color:#1976D2;color:#FFFFFF">Service</th>
+<th style="background-color:#1976D2;color:#FFFFFF">Open in browser or client</th>
+<th style="background-color:#1976D2;color:#FFFFFF">Start the local forward</th>
+<th style="background-color:#1976D2;color:#FFFFFF">Open an interactive terminal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Backend API / 6.3 incident routes</td>
+<td><a href="http://127.0.0.1:18080/docs">Swagger UI</a><br><a href="http://127.0.0.1:18080/health/ready">Dependency readiness</a></td>
+<td><code>kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1</code></td>
+<td><code>Invoke-RestMethod http://127.0.0.1:18080/health/ready</code></td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td><code>127.0.0.1:5433</code> · database <code>opspilot</code>, role <code>opspilot_app</code>; password stays in the Kubernetes Secret</td>
+<td><code>kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1</code></td>
+<td><code>kubectl exec -it -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot'</code></td>
+</tr>
+<tr>
+<td>Redis</td>
+<td><code>127.0.0.1:16379</code> · Redis DB <code>0</code>; authentication required</td>
+<td><code>kubectl port-forward -n data svc/redis 16379:6379 --address 127.0.0.1</code></td>
+<td><code>kubectl exec -it -n data statefulset/redis -- sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -h 127.0.0.1'</code></td>
+</tr>
+<tr>
+<td>Grafana payment dashboard</td>
+<td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Payment Service Overview</a> · <a href="http://127.0.0.1:13000/explore">Grafana Explore / Loki</a></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80</code></td>
+<td>Use the browser links; Grafana credentials remain in the monitoring Secret.</td>
+</tr>
+<tr>
+<td>Prometheus</td>
+<td><a href="http://127.0.0.1:19091/targets">Targets</a> · <a href="http://127.0.0.1:19091/alerts">Alerts</a> · <a href="http://127.0.0.1:19091/query">Query</a></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090</code></td>
+<td>Use the browser links while the forward is running.</td>
+</tr>
+<tr>
+<td>Alertmanager</td>
+<td><a href="http://127.0.0.1:9093">Alertmanager status</a></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093</code></td>
+<td>Use the browser link while the forward is running.</td>
+</tr>
+</tbody>
+</table>
+
+For the existing sample-app port map and dashboard links, see
+[Phase 4 local port-forward map](#local-port-forward-map). If a port is
+occupied, keep its existing forward or choose another free port and change the
+local address to match. PostgreSQL/Redis use TCP clients, not browser pages.
+
 ### Restart and persistence checks
 
 ~~~powershell
