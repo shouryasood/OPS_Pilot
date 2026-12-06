@@ -284,6 +284,82 @@ and inspect its evaluation error before proceeding. Do not mark alert
 acceptance complete until rules evaluate and the intended alerts have
 been triggered from sample-app behavior.
 
+### Next: resolve and validate payment alerts
+
+Open Prometheus on local port 9091 (use another free local port if
+needed), then visit `http://localhost:9091/alerts` and expand the
+`payment-service` group:
+
+```powershell
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9091:9090
+```
+
+Run each metric selector in the Prometheus query page. Confirm the
+request and histogram selectors return data and inspect the alert rule
+details for the exact evaluation error while the group is `UNKNOWN`:
+
+```promql
+http_requests_total{namespace="demo-app",service="payment-service"}
+http_request_duration_highr_seconds_bucket{namespace="demo-app",service="payment-service"}
+kube_pod_container_status_restarts_total{namespace="demo-app",container="payment-service"}
+```
+
+Fix any expression/selector errors in
+`infrastructure/monitoring/prometheus/payment-service-rules.yaml`, then
+re-apply and refresh Prometheus:
+
+```powershell
+kubectl apply -f infrastructure/monitoring/prometheus/payment-service-rules.yaml
+kubectl get prometheusrule payment-service-alerts -n demo-app -o yaml
+```
+
+An `INACTIVE` alert indicates successful evaluation with no current
+incident; `UNKNOWN` is not a successful validation. The current sample
+app returns 2xx for successful payments and 422 for invalid requests; it
+does not yet generate an intentional 5xx or slow request. Add controlled,
+local-only test behavior (or implement it as the first Phase 5 scenario)
+before claiming the 5xx and latency alerts fire from sample-app traffic.
+
+### Configure a test Alertmanager webhook
+
+Create a temporary receiver URL with a request bin such as
+[webhook.site](https://webhook.site/). Use only synthetic test alerts;
+the unique URL is a token, so keep it out of Git and do not send sensitive
+data to a public request bin. Put the receiver configuration in the
+local-only `infrastructure/monitoring/prometheus/alertmanager.local.yaml`
+file, then apply it as a Helm override:
+
+```yaml
+alertmanager:
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: local-webhook
+      group_by: [alertname, service, severity]
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 1h
+    receivers:
+      - name: local-webhook
+        webhook_configs:
+          - url: "https://webhook.site/REPLACE-WITH-YOUR-UNIQUE-ID"
+            send_resolved: true
+```
+
+After putting the actual URL in that untracked local file, upgrade the
+existing release with both values files and check the request bin for a
+firing notification:
+
+```powershell
+helm upgrade kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 92.10.0 --namespace monitoring --values infrastructure/monitoring/prometheus/values.yaml --values infrastructure/monitoring/prometheus/alertmanager.local.yaml --wait --timeout 10m
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
+```
+
+Document `alertname`, `severity`, `service`, `team`, `summary`,
+`description`, and `runbook_url` in `docs/operations/alerts.md` after
+verifying the delivered payload.
+
 Screenshot evidence supplied by the project owner:
 
 <p><strong>Payment-service scrape target is UP; some local kind control-plane targets are DOWN.</strong></p>
@@ -514,6 +590,22 @@ After log verification, continue with the open Phase 4 items: inspect the
 Alertmanager webhook receiver, and build/export the Grafana dashboard.
 Do not start Phase 5 until Phase 4 acceptance criteria are satisfied.
 
+For a controlled local Loki-outage check, first identify the StatefulSet
+name, temporarily scale it to zero, observe Alloy's failed-push/retry
+logs, and restore the same StatefulSet to one replica:
+
+```powershell
+kubectl get statefulsets -n monitoring
+kubectl scale statefulset/loki -n monitoring --replicas=0
+kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --since=5m --tail=100
+kubectl scale statefulset/loki -n monitoring --replicas=1
+kubectl rollout status statefulset/loki -n monitoring --timeout=180s
+```
+
+Use the actual Loki StatefulSet name returned by the first command.
+Record whether logs created during the outage are eventually delivered;
+do not assume Alloy buffers them indefinitely.
+
 ## 4.3 Grafana dashboards
 
 -   [ ] Configure Prometheus data source.
@@ -532,6 +624,21 @@ data sources in Grafana, build the listed panels, and export the dashboard
 JSON to `infrastructure/monitoring/grafana/dashboards/`. Keep this item
 in progress until the exported JSON is checked into Git and can recreate
 the dashboard.
+
+Port-forward Grafana and sign in with the chart's generated admin
+password:
+
+```powershell
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
+$pw = kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}'; [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($pw))
+```
+
+In Grafana, verify the Prometheus data source. Add a Loki data source with
+URL `http://loki-gateway.monitoring.svc.cluster.local`, then create a
+dashboard with request rate, 5xx rate, p95/p99 latency, CPU, memory, pod
+restart, and Loki log panels. Export the dashboard JSON to
+`infrastructure/monitoring/grafana/dashboards/payment-service-overview.json`
+and provision it from the labelled dashboard ConfigMap workflow above.
 
 **Acceptance criteria:** Metrics and logs are queryable; alert rules
 fire from real sample-app behavior; dashboards can be recreated from
