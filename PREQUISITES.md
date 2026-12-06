@@ -122,18 +122,18 @@ The backend project metadata is in `backend/pyproject.toml`. Create an isolated 
 ~~~powershell
 py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install --upgrade pip
-backend\.venv\Scripts\python.exe -m pip install -e ".[dev]" --project backend
+backend\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
 backend\.venv\Scripts\python.exe -m pytest backend\tests
 ~~~
 
 ~~~bash
 python3.12 -m venv backend/.venv
 backend/.venv/bin/python -m pip install --upgrade pip
-backend/.venv/bin/python -m pip install -e '.[dev]' --project backend
+backend/.venv/bin/python -m pip install -e 'backend[dev]'
 backend/.venv/bin/python -m pytest backend/tests
 ~~~
 
-To run the API locally, set the working directory to `backend` and run `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. The interactive API schema is at `http://127.0.0.1:8080/docs`; liveness and readiness are `/health/live` and `/health/ready`. The local frontend origin defaults to `http://localhost:5173`; configure additional origins with `OPSPILOT_BACKEND_CORS_ORIGINS` as a JSON array. See [TODO.md](TODO.md#61-fastapi-service) for Docker build and full acceptance checks.
+To run the API locally, set the working directory to `backend` and run `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. The interactive API schema is at `http://127.0.0.1:8080/docs`; liveness and readiness are `/health/live` and `/health/ready`. PostgreSQL and Redis use local Kubernetes persistent volumes and Secret-backed credentials. Follow [TODO.md](TODO.md#62-database-and-queue) for database deployment, migration, worker, and restart checks.
 ## Needed in later phases
 
 | Tool / account | Needed when |

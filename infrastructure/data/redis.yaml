@@ -25,6 +25,11 @@ spec:
       labels: {app.kubernetes.io/name: redis}
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
       containers:
         - name: redis
           image: redis:7.4.2-alpine
@@ -39,14 +44,14 @@ spec:
           volumeMounts:
             - {name: data, mountPath: /data}
           startupProbe:
-            exec: {command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" ping | grep -q PONG"]}
+            exec: {command: ["sh", "-c", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]}
             periodSeconds: 5
             failureThreshold: 30
           readinessProbe:
-            exec: {command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" ping | grep -q PONG"]}
+            exec: {command: ["sh", "-c", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]}
             periodSeconds: 5
           livenessProbe:
-            exec: {command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" ping | grep -q PONG"]}
+            exec: {command: ["sh", "-c", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]}
             initialDelaySeconds: 15
             periodSeconds: 10
           resources:
@@ -55,7 +60,6 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: ["ALL"]}
-            runAsNonRoot: true
   volumeClaimTemplates:
     - metadata:
         name: data

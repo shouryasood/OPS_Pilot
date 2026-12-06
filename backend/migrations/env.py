@@ -1,5 +1,5 @@
-from logging.config import fileConfig
 import os
+from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import pool
@@ -10,7 +10,10 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 config.set_main_option(
     "sqlalchemy.url",
-    os.environ.get("OPSPILOT_BACKEND_DATABASE_URL", config.get_main_option("sqlalchemy.url")),
+    os.environ.get(
+        "OPSPILOT_BACKEND_DATABASE_URL",
+        config.get_main_option("sqlalchemy.url"),
+    ),
 )
 target_metadata = None
 

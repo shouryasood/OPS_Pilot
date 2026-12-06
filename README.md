@@ -1522,11 +1522,15 @@ Create and install the isolated environment from the repository root:
 ~~~powershell
 py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install --upgrade pip
-backend\.venv\Scripts\python.exe -m pip install -e ".[dev]" --project backend
+backend\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
 backend\.venv\Scripts\python.exe -m pytest backend\tests
 ~~~
 
-Start the API from `backend/` with `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. Check `/health/live`, `/health/ready`, and `/docs`. Build the image from the repository root with `docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend`. See [TODO.md](TODO.md#61-fastapi-service) for Bash equivalents and configuration details.
+Start the API from `backend/` with `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. Check `/health/live`, `/health/ready`, and `/docs`. Build the image from the repository root with `docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend`. PostgreSQL, Redis, migrations, and the worker are documented in [TODO.md](TODO.md#62-database-and-queue).
+
+### PostgreSQL and Redis
+
+The local PostgreSQL and Redis StatefulSets use persistent volume claims in `data`; API and worker workloads run in `opspilot`. Credentials are generated into the `data-credentials` Kubernetes Secret and are not stored in Git. Use [TODO.md](TODO.md#62-database-and-queue) for apply, migration, queue-probe, health-check, and restart commands.
 ### Prerequisites
 
 -   Windows 11 with Docker Desktop and WSL2, or Linux/macOS.

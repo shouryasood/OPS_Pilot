@@ -5,9 +5,9 @@ import json
 
 import structlog
 
-from app.queue import redis_client
-from app.logging_config import configure_logging
 from app.config import get_settings
+from app.logging_config import configure_logging
+from app.queue import redis_client
 
 configure_logging(get_settings().log_level)
 logger = structlog.get_logger("opspilot.worker")

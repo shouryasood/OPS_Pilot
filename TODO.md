@@ -9,7 +9,9 @@
 > Mark a task complete only after its acceptance criteria have been
 > verified. The local kind cluster, payment service, Phase 4 observability,
 > and Phase 5 failure scenarios have been verified in the current cluster.
-> Phase 6 and later remain planned until their checks pass.
+> Backend foundation work is underway. Section 6.1 and 6.2 implementation and
+> local-cluster checks are recorded in their sections; later features remain
+> planned until their own acceptance checks pass.
 ## Project metadata
 
 -   **Project:** OpsPilot --- AI-Powered SRE Incident Response Platform
@@ -26,7 +28,7 @@
 -   **Sections 0–3 audit (2026-12-06):** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
 -   **Verified in this update:** controlled 5xx, p95 latency, and restart alerts fired; Alertmanager delivered notifications to the in-cluster receiver; Loki logs remained queryable after outage/recovery; Grafana data sources and the provisioned dashboard passed API health checks.
 -   **Phase 5 verification:** all seven custom scenario alerts fired; controlled 5xx, database-timeout, and high-latency traffic was exercised; Loki returned structured timeout records; the lab quota and worker-only placement were checked; reset preserved demo-app and monitoring.
--   **Current phase:** Phase 5 acceptance passed; Phase 6 backend foundation is next.
+-   **Current phase:** Phase 5 acceptance passed; backend API, PostgreSQL, Redis, and worker foundation deployed and verified locally.
 -   **Local cluster note:** use the tested port map in Section 4.1. Loki runs monolithic with caches disabled for the small kind cluster.
 
 ------------------------------------------------------------------------
@@ -1167,10 +1169,10 @@ At the aggregate run snapshot, the lab used 8 pods, 610m CPU limits, and 464Mi m
 
 ## 6.1 FastAPI service
 
-**Status: implementation added; environment setup and verification remain open.** The service foundation is under `backend/`. Do not mark the acceptance criteria complete until the virtual environment installs cleanly, tests pass, and the container builds.
+**Status: implemented and verified on 2026-12-06.** The service foundation is under `backend/`; Python 3.12 environment installation, API tests, Ruff, container build, and in-cluster readiness checks passed.
 
 - [x] Create backend `pyproject.toml` with runtime and development dependencies.
-- [ ] Create Python virtual environment and install the project (commands below; not yet verified).
+- [x] Create `backend/.venv` with Python 3.12 and install runtime/development dependencies.
 - [x] Add FastAPI application entrypoint at `backend/app/main.py`.
 - [x] Add validated settings in `backend/app/config.py` using the `OPSPILOT_BACKEND_` environment prefix.
 - [x] Add JSON structured logging in `backend/app/logging_config.py`.
@@ -1190,7 +1192,7 @@ Run from the repository root. The virtual environment is ignored by Git.
 py -3.12 -m venv backend\.venv
 & backend\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]" --project backend
+python -m pip install -e "backend[dev]"
 python -m pytest backend\tests
 python -m ruff check backend
 ~~~
@@ -1199,7 +1201,7 @@ If PowerShell blocks activation, install without activating it:
 
 ~~~powershell
 backend\.venv\Scripts\python.exe -m pip install --upgrade pip
-backend\.venv\Scripts\python.exe -m pip install -e ".[dev]" --project backend
+backend\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
 backend\.venv\Scripts\python.exe -m pytest backend\tests
 ~~~
 
@@ -1228,7 +1230,7 @@ Bash / Git Bash equivalents:
 python3.12 -m venv backend/.venv
 source backend/.venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e '.[dev]' --project backend
+python -m pip install -e 'backend[dev]'
 python -m pytest backend/tests
 python -m ruff check backend
 ~~~
@@ -1279,21 +1281,106 @@ flowchart LR
     class Config,Logs observe
 ~~~
 
-**Acceptance criteria:** Python environment installation succeeds; tests pass; the two health endpoints and OpenAPI document respond locally; the container image builds and runs as non-root. Record command output and screenshots here after those checks are performed.
+**Verification results:** `5 passed` in `backend/.venv`; `ruff check backend` passed; Docker built `opspilot/backend:0.1.0`; the API and worker Pods ran as UID 10001. `/health/ready` returned `ready` after PostgreSQL and Redis became available. The TestClient emitted a Starlette/httpx deprecation warning; it does not fail the current tests.
+
+**Acceptance criteria:** environment installation, tests, lint, health endpoints, OpenAPI, and non-root image build passed.
 
 ## 6.2 Database and queue
 
--   [ ] Deploy PostgreSQL.
--   [ ] Configure persistent volume for local use.
--   [ ] Create application database and restricted user.
--   [ ] Add SQLAlchemy.
--   [ ] Add Alembic migrations.
--   [ ] Create Redis deployment.
--   [ ] Configure background worker.
--   [ ] Add database health checks.
--   [ ] Add connection pool limits.
--   [ ] Test database restart.
--   [ ] Test worker restart.
+**Status: complete and verified on 2026-12-06** in `kind-opspilot`. PostgreSQL and Redis are in `data`; API and worker run in `opspilot`. Generated credentials are stored in namespace-scoped Kubernetes Secrets, not Git. Both databases use the default `standard` StorageClass backed by `rancher.io/local-path`.
+
+- [x] Add PostgreSQL StatefulSet and Service.
+- [x] Configure a 2Gi PVC using the cluster default StorageClass.
+- [x] Bootstrap `opspilot` database and restricted `opspilot_app` login using Secret-backed credentials.
+- [x] Add SQLAlchemy async engine, session factory, pool pre-ping, and bounded pool settings.
+- [x] Add Alembic configuration and an initial `backend_metadata` migration.
+- [x] Add Redis StatefulSet and Service with a 1Gi PVC, append-only persistence, and Secret-backed password.
+- [x] Add Redis queue producer and worker; `POST /jobs/probe` queues a harmless probe.
+- [x] Make `/health/ready` check PostgreSQL and Redis; `/health/live` checks process health.
+- [x] Deploy manifests and verify Pods/PVCs Ready.
+- [x] Apply Alembic migration and verify schema version `1`.
+- [x] Restart PostgreSQL and verify persisted data (`restart_check=persisted`).
+- [x] Enqueue a worker probe, restart the worker, and verify it consumes a new job.
+- [x] Verify API readiness checks both PostgreSQL and Redis.
+- [x] Verify `opspilot_app` has neither superuser nor database-creation privileges.
+
+### Deploy and verify (PowerShell)
+
+Run from the repository root. The helper creates random credentials in `data-credentials` without printing them and only modifies the `data` and `opspilot` namespaces.
+
+~~~powershell
+& .\scripts\backend\apply-data.ps1
+kubectl rollout status statefulset/postgresql -n data --timeout=240s
+kubectl rollout status statefulset/redis -n data --timeout=240s
+kubectl get pvc,pods -n data -o wide
+~~~
+
+~~~powershell
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl apply -f infrastructure/data/backend.yaml
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+~~~
+
+Keep this forward in a separate terminal for local migrations; leave it open while using the migration helper:
+
+~~~powershell
+kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1
+~~~
+
+~~~powershell
+& .\scripts\backend\run-migrations.ps1
+kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1
+Invoke-RestMethod http://127.0.0.1:18080/health/ready
+Invoke-RestMethod -Method Post http://127.0.0.1:18080/jobs/probe
+kubectl logs -n opspilot deployment/opspilot-worker --tail=30
+~~~
+
+### Restart and persistence checks
+
+~~~powershell
+kubectl exec -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot -c "INSERT INTO backend_metadata (key,value) VALUES (''restart_check'',''persisted'') ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value;"'
+kubectl rollout restart statefulset/postgresql -n data
+kubectl rollout status statefulset/postgresql -n data --timeout=240s
+kubectl exec -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot -Atc "SELECT value FROM backend_metadata WHERE key = ''restart_check'';"'
+kubectl rollout restart deployment/opspilot-worker -n opspilot
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+kubectl logs -n opspilot deployment/opspilot-worker --tail=30
+~~~
+
+Observed PostgreSQL result after restart: `persisted`; PVC `data-postgresql-0` remained Bound at 2Gi. Worker returned Ready after restart and logs showed `worker_started` and `job_processed` for probe `d0364dfd-3423-415e-a9a2-8cfac917a359`. Both pods ran on the kind worker. Postgres and Redis PVCs remained Bound at 2Gi and 1Gi. An initial Redis UID mismatch and missing namespace-scoped Secret were corrected before successful rollout; the credential values were rotated and were not committed.
+
+### Data and queue topology
+
+~~~mermaid
+flowchart LR
+    API[FastAPI API<br/>namespace opspilot] -->|SQLAlchemy async pool<br/>size 5, overflow 2| PG[(PostgreSQL<br/>namespace data)]
+    API -->|enqueue probe| Redis[(Redis AOF<br/>namespace data)]
+    Worker[Redis queue worker<br/>namespace opspilot] -->|BLPOP jobs| Redis
+    PG --- PGV[(2Gi PVC)]
+    Redis --- RV[(1Gi PVC)]
+    classDef app fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef data fill:#E8F5E9,stroke:#388E3C,color:#1B5E20
+    class API,Worker app
+    class PG,Redis,PGV,RV data
+~~~
+
+### Bash / Git Bash equivalents
+
+~~~bash
+kubectl config current-context # expect kind-opspilot
+kubectl create secret generic data-credentials -n data \\
+  --from-literal=postgres-password="$(openssl rand -hex 32)" \\
+  --from-literal=app-password="$(openssl rand -hex 32)" \\
+  --from-literal=redis-password="$(openssl rand -hex 32)" \\
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl create configmap postgresql-bootstrap -n data \\
+  --from-file=01-create-app-role.sh=infrastructure/data/postgres-init.sh \\
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f infrastructure/data/postgres.yaml
+kubectl apply -f infrastructure/data/redis.yaml
+~~~
 
 ## 6.3 Incident domain
 

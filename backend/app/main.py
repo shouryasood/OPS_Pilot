@@ -11,8 +11,8 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
-from app.logging_config import configure_logging
 from app.database import check_database
+from app.logging_config import configure_logging
 from app.queue import enqueue_probe, ping_queue
 
 settings = get_settings()
