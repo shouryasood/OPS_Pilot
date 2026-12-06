@@ -8,8 +8,9 @@
 >
 > Mark a task complete only after its acceptance criteria have been
 > verified. The local kind cluster, payment service, Phase 4 observability,
-> and Phase 5 failure scenarios have been verified in the current cluster.
-> Phase 6 and later remain planned until their checks pass.
+> Phase 5 failure scenarios, and backend data/queue foundation have been
+> verified in the current cluster. Remaining backend features are tracked
+> below until their own acceptance checks pass.
 ## Project metadata
 
 -   **Project:** OpsPilot --- AI-Powered SRE Incident Response Platform
@@ -26,7 +27,7 @@
 -   **Sections 0–3 audit (2026-12-06):** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
 -   **Verified in this update:** controlled 5xx, p95 latency, and restart alerts fired; Alertmanager delivered notifications to the in-cluster receiver; Loki logs remained queryable after outage/recovery; Grafana data sources and the provisioned dashboard passed API health checks.
 -   **Phase 5 verification:** all seven custom scenario alerts fired; controlled 5xx, database-timeout, and high-latency traffic was exercised; Loki returned structured timeout records; the lab quota and worker-only placement were checked; reset preserved demo-app and monitoring.
--   **Current phase:** Phase 5 acceptance passed; Phase 6 backend foundation is next.
+-   **Current phase:** Phase 5 acceptance passed; backend API, PostgreSQL, Redis, and worker foundation deployed and verified locally.
 -   **Local cluster note:** use the tested port map in Section 4.1. Loki runs monolithic with caches disabled for the small kind cluster.
 
 ------------------------------------------------------------------------
@@ -1167,54 +1168,447 @@ At the aggregate run snapshot, the lab used 8 pods, 610m CPU limits, and 464Mi m
 
 ## 6.1 FastAPI service
 
--   [ ] Create backend `pyproject.toml`.
--   [ ] Create Python virtual environment.
--   [ ] Add FastAPI application entrypoint.
--   [ ] Add configuration validation.
--   [ ] Add structured logging.
--   [ ] Add request ID middleware.
--   [ ] Add exception handling.
--   [ ] Add liveness endpoint.
--   [ ] Add readiness endpoint.
--   [ ] Add OpenAPI metadata.
--   [ ] Add CORS policy for local frontend.
--   [ ] Add API tests.
--   [ ] Add Dockerfile.
+**Status: implemented and verified on 2026-12-06.** The service foundation is under `backend/`; Python 3.12 environment installation, API tests, Ruff, container build, and in-cluster readiness checks passed.
+
+- [x] Create backend `pyproject.toml` with runtime and development dependencies.
+- [x] Create `backend/.venv` with Python 3.12 and install runtime/development dependencies.
+- [x] Add FastAPI application entrypoint at `backend/app/main.py`.
+- [x] Add validated settings in `backend/app/config.py` using the `OPSPILOT_BACKEND_` environment prefix.
+- [x] Add JSON structured logging in `backend/app/logging_config.py`.
+- [x] Add request ID middleware; echoes a valid `X-Request-ID` or generates one and returns it in the response header.
+- [x] Add safe HTTP, validation, and unhandled exception responses.
+- [x] Add `/health/live` and `/health/ready` endpoints.
+- [x] Add OpenAPI title, summary, description, version, contact, and license metadata.
+- [x] Add a configurable CORS allowlist for the local frontend origin (`http://localhost:5173` by default); wildcard origins are rejected.
+- [x] Add API tests in `backend/tests/test_main.py` for health, request IDs, HTTP errors, CORS, and OpenAPI metadata.
+- [x] Add a Python 3.12 slim Dockerfile that runs as a non-root user.
+
+### Local setup and verification commands
+
+Run from the repository root. The virtual environment is ignored by Git.
+
+~~~powershell
+py -3.12 -m venv backend\.venv
+& backend\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e "backend[dev]"
+python -m pytest backend\tests
+python -m ruff check backend
+~~~
+
+If PowerShell blocks activation, install without activating it:
+
+~~~powershell
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
+backend\.venv\Scripts\python.exe -m pytest backend\tests
+~~~
+
+Start the API and check its endpoints from a second terminal:
+
+~~~powershell
+Set-Location backend
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080
+~~~
+
+~~~powershell
+Invoke-RestMethod http://127.0.0.1:8080/health/live
+Invoke-RestMethod http://127.0.0.1:8080/health/ready
+Invoke-WebRequest http://127.0.0.1:8080/openapi.json | Select-Object -ExpandProperty StatusCode
+~~~
+
+Build the local image after tests pass:
+
+~~~powershell
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+~~~
+
+Bash / Git Bash equivalents:
+
+~~~bash
+python3.12 -m venv backend/.venv
+source backend/.venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e 'backend[dev]'
+python -m pytest backend/tests
+python -m ruff check backend
+~~~
+
+~~~bash
+cd backend
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080
+~~~
+
+~~~bash
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+~~~
+
+### Configuration
+
+Settings use the `OPSPILOT_BACKEND_` prefix. Defaults are suitable for local development; override them in the environment or a local, untracked `backend/.env` file. `CORS_ORIGINS` is a JSON array when set through the environment.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPSPILOT_BACKEND_APP_NAME` | `OpsPilot API` | OpenAPI service title |
+| `OPSPILOT_BACKEND_ENVIRONMENT` | `local` | Runtime environment label |
+| `OPSPILOT_BACKEND_LOG_LEVEL` | `INFO` | Validated logging level |
+| `OPSPILOT_BACKEND_CORS_ORIGINS` | `http://localhost:5173` | Allowed frontend origins; wildcard is rejected |
+
+Example PowerShell override:
+
+~~~powershell
+$env:OPSPILOT_BACKEND_CORS_ORIGINS='["http://localhost:5173","http://127.0.0.1:5173"]'
+~~~
+
+### Service flow
+
+~~~mermaid
+flowchart LR
+    Browser[Local frontend] -->|allowlisted CORS| API[FastAPI backend]
+    API --> Middleware[Request ID and timing middleware]
+    Middleware --> Routes[Health and API routes]
+    Middleware --> Logs[JSON request logs]
+    Routes --> Errors[Safe exception responses]
+    Config[Validated environment settings] --> API
+    classDef people fill:#E3F2FD,stroke:#1976D2,color:#0D47A1
+    classDef app fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef safety fill:#FFEBEE,stroke:#D32F2F,color:#B71C1C
+    classDef observe fill:#FFF3E0,stroke:#F57C00,color:#E65100
+    class Browser people
+    class API,Routes app
+    class Middleware,Errors safety
+    class Config,Logs observe
+~~~
+
+**Verification results:** `5 passed` in `backend/.venv`; `ruff check backend` passed; Docker built `opspilot/backend:0.1.0`; the API and worker Pods ran as UID 10001. `/health/ready` returned `ready` after PostgreSQL and Redis became available. The TestClient emitted a Starlette/httpx deprecation warning; it does not fail the current tests.
+
+**Acceptance criteria:** environment installation, tests, lint, health endpoints, OpenAPI, and non-root image build passed.
 
 ## 6.2 Database and queue
 
--   [ ] Deploy PostgreSQL.
--   [ ] Configure persistent volume for local use.
--   [ ] Create application database and restricted user.
--   [ ] Add SQLAlchemy.
--   [ ] Add Alembic migrations.
--   [ ] Create Redis deployment.
--   [ ] Configure background worker.
--   [ ] Add database health checks.
--   [ ] Add connection pool limits.
--   [ ] Test database restart.
--   [ ] Test worker restart.
+**Status: complete and verified on 2026-12-06** in `kind-opspilot`. PostgreSQL and Redis are in `data`; API and worker run in `opspilot`. Generated credentials are stored in namespace-scoped Kubernetes Secrets, not Git. Both databases use the default `standard` StorageClass backed by `rancher.io/local-path`.
+
+- [x] Add PostgreSQL StatefulSet and Service.
+- [x] Configure a 2Gi PVC using the cluster default StorageClass.
+- [x] Bootstrap `opspilot` database and restricted `opspilot_app` login using Secret-backed credentials.
+- [x] Add SQLAlchemy async engine, session factory, pool pre-ping, and bounded pool settings.
+- [x] Add Alembic configuration and an initial `backend_metadata` migration.
+- [x] Add Redis StatefulSet and Service with a 1Gi PVC, append-only persistence, and Secret-backed password.
+- [x] Add Redis queue producer and worker; `POST /jobs/probe` queues a harmless probe.
+- [x] Make `/health/ready` check PostgreSQL and Redis; `/health/live` checks process health.
+- [x] Deploy manifests and verify Pods/PVCs Ready.
+- [x] Apply Alembic migration and verify schema version `1`.
+- [x] Restart PostgreSQL and verify persisted data (`restart_check=persisted`).
+- [x] Enqueue a worker probe, restart the worker, and verify it consumes a new job.
+- [x] Verify API readiness checks both PostgreSQL and Redis.
+- [x] Verify `opspilot_app` has neither superuser nor database-creation privileges.
+
+### Deploy and verify (PowerShell)
+
+Run from the repository root. The helper creates random credentials in `data-credentials` without printing them and only modifies the `data` and `opspilot` namespaces.
+
+~~~powershell
+& .\scripts\backend\apply-data.ps1
+kubectl rollout status statefulset/postgresql -n data --timeout=240s
+kubectl rollout status statefulset/redis -n data --timeout=240s
+kubectl get pvc,pods -n data -o wide
+~~~
+
+~~~powershell
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl apply -f infrastructure/data/backend.yaml
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+~~~
+
+Keep this forward in a separate terminal for local migrations; leave it open while using the migration helper:
+
+~~~powershell
+kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1
+~~~
+
+~~~powershell
+& .\scripts\backend\run-migrations.ps1
+kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1
+Invoke-RestMethod http://127.0.0.1:18080/health/ready
+Invoke-RestMethod -Method Post http://127.0.0.1:18080/jobs/probe
+kubectl logs -n opspilot deployment/opspilot-worker --tail=30
+~~~
+
+<h3 style="color:#1976D2">Local service links and database terminals · Material Blue 700</h3>
+
+These addresses are available while the matching port-forward command remains
+running in its own PowerShell terminal. Use database clients or the in-cluster
+CLI for PostgreSQL and Redis; they do not provide browser dashboards. Never
+commit passwords from Kubernetes Secrets.
+
+<table>
+<thead>
+<tr>
+<th style="background-color:#1976D2;color:#FFFFFF">Service</th>
+<th style="background-color:#1976D2;color:#FFFFFF">Open in browser or client</th>
+<th style="background-color:#1976D2;color:#FFFFFF">Start the local forward</th>
+<th style="background-color:#1976D2;color:#FFFFFF">Open an interactive terminal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Backend API / 6.3 incident routes</td>
+<td><a href="http://127.0.0.1:18080/docs">Swagger UI</a><br><a href="http://127.0.0.1:18080/health/ready">Dependency readiness</a></td>
+<td><code>kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1</code></td>
+<td><code>Invoke-RestMethod http://127.0.0.1:18080/health/ready</code></td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td><code>127.0.0.1:5433</code> · database <code>opspilot</code>, role <code>opspilot_app</code>; password stays in the Kubernetes Secret</td>
+<td><code>kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1</code></td>
+<td><code>kubectl exec -it -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot'</code></td>
+</tr>
+<tr>
+<td>Redis</td>
+<td><code>127.0.0.1:16379</code> · Redis DB <code>0</code>; authentication required</td>
+<td><code>kubectl port-forward -n data svc/redis 16379:6379 --address 127.0.0.1</code></td>
+<td><code>kubectl exec -it -n data statefulset/redis -- sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -h 127.0.0.1'</code></td>
+</tr>
+<tr>
+<td>Grafana payment dashboard</td>
+<td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Payment Service Overview</a> · <a href="http://127.0.0.1:13000/explore">Grafana Explore / Loki</a></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80</code></td>
+<td>Use the browser links; Grafana credentials remain in the monitoring Secret.</td>
+</tr>
+<tr>
+<td>Prometheus</td>
+<td><a href="http://127.0.0.1:19091/targets">Targets</a> · <a href="http://127.0.0.1:19091/alerts">Alerts</a> · <a href="http://127.0.0.1:19091/query">Query</a></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090</code></td>
+<td>Use the browser links while the forward is running.</td>
+</tr>
+<tr>
+<td>Alertmanager</td>
+<td><a href="http://127.0.0.1:9093">Alertmanager status</a></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093</code></td>
+<td>Use the browser link while the forward is running.</td>
+</tr>
+</tbody>
+</table>
+
+For the existing sample-app port map and dashboard links, see
+[Phase 4 local port-forward map](#local-port-forward-map). If a port is
+occupied, keep its existing forward or choose another free port and change the
+local address to match. PostgreSQL/Redis use TCP clients, not browser pages.
+
+### Restart and persistence checks
+
+~~~powershell
+kubectl exec -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot -c "INSERT INTO backend_metadata (key,value) VALUES (''restart_check'',''persisted'') ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value;"'
+kubectl rollout restart statefulset/postgresql -n data
+kubectl rollout status statefulset/postgresql -n data --timeout=240s
+kubectl exec -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot -Atc "SELECT value FROM backend_metadata WHERE key = ''restart_check'';"'
+kubectl rollout restart deployment/opspilot-worker -n opspilot
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+kubectl logs -n opspilot deployment/opspilot-worker --tail=30
+~~~
+
+Observed PostgreSQL result after restart: `persisted`; PVC `data-postgresql-0` remained Bound at 2Gi. Worker returned Ready after restart and logs showed `worker_started` and `job_processed` for probe `d0364dfd-3423-415e-a9a2-8cfac917a359`. Both pods ran on the kind worker. Postgres and Redis PVCs remained Bound at 2Gi and 1Gi. An initial Redis UID mismatch and missing namespace-scoped Secret were corrected before successful rollout; the credential values were rotated and were not committed.
+
+#### Phase 6.2 execution screenshot
+
+The live API readiness response is `ready`, confirming the API can reach its
+PostgreSQL and Redis dependencies. Chrome's Pretty print option is enabled in
+this capture.
+
+![Backend readiness response with Chrome Pretty print enabled](docs/backend/evidence/backend-readiness-postgres-redis-pretty.jpg)
+
+### Data and queue topology
+
+~~~mermaid
+flowchart LR
+    API[FastAPI API<br/>namespace opspilot] -->|SQLAlchemy async pool<br/>size 5, overflow 2| PG[(PostgreSQL<br/>namespace data)]
+    API -->|enqueue probe| Redis[(Redis AOF<br/>namespace data)]
+    Worker[Redis queue worker<br/>namespace opspilot] -->|BLPOP jobs| Redis
+    PG --- PGV[(2Gi PVC)]
+    Redis --- RV[(1Gi PVC)]
+    classDef app fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef data fill:#E8F5E9,stroke:#388E3C,color:#1B5E20
+    class API,Worker app
+    class PG,Redis,PGV,RV data
+~~~
+
+### Bash / Git Bash equivalents
+
+~~~bash
+test "$(kubectl config current-context)" = kind-opspilot
+DB_ADMIN_PASSWORD="$(openssl rand -hex 32)"
+DB_APP_PASSWORD="$(openssl rand -hex 32)"
+REDIS_PASSWORD="$(openssl rand -hex 32)"
+for namespace in data opspilot; do
+  kubectl create secret generic data-credentials -n "$namespace" \\
+    --from-literal="postgres-password=$DB_ADMIN_PASSWORD" \\
+    --from-literal="app-password=$DB_APP_PASSWORD" \\
+    --from-literal="redis-password=$REDIS_PASSWORD" \\
+    --dry-run=client -o yaml | kubectl apply -f -
+done
+kubectl create configmap postgresql-bootstrap -n data \\
+  --from-file=01-create-app-role.sh=infrastructure/data/postgres-init.sh \\
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f infrastructure/data/postgres.yaml
+kubectl apply -f infrastructure/data/redis.yaml
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl apply -f infrastructure/data/backend.yaml
+kubectl rollout status statefulset/postgresql -n data --timeout=240s
+kubectl rollout status statefulset/redis -n data --timeout=240s
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+~~~
+
+In a separate Bash terminal, keep the database forward running, then apply the migration using the same app password variable:
+
+~~~bash
+kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1
+~~~
+
+~~~bash
+OPSPILOT_BACKEND_DATABASE_URL="postgresql+asyncpg://opspilot_app:${DB_APP_PASSWORD}@127.0.0.1:5433/opspilot" \\
+  (cd backend && .venv/bin/python -m alembic -c alembic.ini upgrade head)
+~~~
+
+For Bash persistence and worker-restart commands, use the equivalent `kubectl exec`, `kubectl rollout restart`, and `kubectl logs` commands from the PowerShell block above; namespace names and expected result (`persisted`, then `job_processed`) are the same.
 
 ## 6.3 Incident domain
 
--   [ ] Create incident model.
--   [ ] Create alert model.
--   [ ] Create investigation model.
--   [ ] Create evidence model.
--   [ ] Create root-cause hypothesis model.
--   [ ] Create remediation plan model.
--   [ ] Create approval model.
--   [ ] Create execution model.
--   [ ] Create audit event model.
--   [ ] Add indexes and constraints.
--   [ ] Add incident lifecycle state machine.
--   [ ] Add transition validation.
--   [ ] Add alert deduplication.
--   [ ] Add idempotency constraints.
--   [ ] Add database migration tests.
+**Status: implemented and verified on 2026-12-06** in the local `kind-opspilot`
+cluster. The backend stores incidents and related domain records in PostgreSQL,
+supports incident create/list/get/state transition and alert ingestion, and
+deduplicates incidents by `dedup_key` and alerts by stable `fingerprint`.
 
-**Acceptance criteria:** API can persist, retrieve, deduplicate and
-transition incidents without AI integration.
+- [x] Add Incident, Alert, Investigation, Evidence, RootCauseHypothesis,
+      RemediationPlan, Approval, Execution, and AuditEvent SQLAlchemy models.
+- [x] Add indexes for incident status/severity, service/environment, creation
+      time, alert receipt, evidence, hypotheses, and audit history.
+- [x] Add database checks for incident severity/status, investigation status,
+      hypothesis confidence, and remediation/approval state.
+- [x] Add unique incident `dedup_key`, alert `fingerprint`, and execution
+      `idempotency_key` constraints.
+- [x] Add the incident lifecycle state machine and reject illegal transitions.
+- [x] Persist and retrieve incidents through the versioned REST API.
+- [x] Ingest alert records; repeated fingerprints increment `occurrence_count`
+      and return the original incident.
+- [x] Persist audit events for incident creation, status changes, and alert
+      receipt.
+- [x] Add Alembic revision `0002_incident_domain` and upgrade the local database.
+- [x] Add database-backed API tests and an Alembic upgrade test using a
+      disposable SQLite database.
+- [x] Build/load the updated backend image and roll out API and worker.
+
+### Domain model and workflow
+
+~~~mermaid
+flowchart LR
+  Alert[Alert fingerprint] -->|deduplicates| Incident[Incident dedup_key]
+  Incident --> Investigation
+  Investigation --> Evidence
+  Incident --> Hypothesis[Root cause hypothesis]
+  Incident --> Plan[Remediation plan]
+  Plan --> Approval
+  Plan --> Execution[Idempotent execution]
+  Incident --> Audit[Audit events]
+  Incident --> State[Open → Acknowledged → Investigating → Mitigated → Resolved → Closed]
+  classDef intake fill:#FFF3E0,stroke:#EF6C00,color:#E65100
+  classDef record fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+  classDef control fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+  class Alert intake
+  class Incident,Investigation,Evidence,Hypothesis,Plan record
+  class Approval,Execution,Audit,State control
+~~~
+
+### Apply the migration and update the local backend
+
+The PostgreSQL port-forward must run in a separate terminal. Re-create it if
+the forwarding process ended after the database Pod restarted, and leave it
+open while applying migrations.
+
+~~~powershell
+kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1
+~~~
+
+~~~powershell
+& ./scripts/backend/run-migrations.ps1
+kubectl exec -n data statefulset/postgresql -- psql -U postgres_admin -d opspilot -c 'SELECT version_num FROM alembic_version;'
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl rollout restart deployment/opspilot-backend deployment/opspilot-worker -n opspilot
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+kubectl get pods -n opspilot -o wide
+~~~
+
+Expected migration revision is `0002_incident_domain`; both deployments should
+finish with Ready Pods. The helper reads the app password from Kubernetes
+Secret in memory and clears its environment variable on exit.
+
+### Verify API persistence, lifecycle transitions, and alert deduplication
+
+Keep this API forward open in a separate terminal; re-create it after the
+rollout if the prior forward stopped:
+
+~~~powershell
+kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1
+~~~
+
+~~~powershell
+$base = 'http://127.0.0.1:18080'
+Invoke-RestMethod "$base/health/ready"
+$tag = [guid]::NewGuid().ToString('N')
+$body = @{dedup_key="manual:$tag"; title='Manual incident API check'; service='payment-service'; environment='local'; severity='low'}
+$incident = Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents" -ContentType 'application/json' -Body ($body | ConvertTo-Json)
+$duplicate = Invoke-WebRequest -Method Post -Uri "$base/api/v1/incidents" -ContentType 'application/json' -Body ($body | ConvertTo-Json)
+if (($duplicate.Content | ConvertFrom-Json).id -ne $incident.id) { throw 'Dedup key returned a different incident.' }
+Invoke-RestMethod "$base/api/v1/incidents/$($incident.id)"
+Invoke-RestMethod "$base/api/v1/incidents?limit=20"
+Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/$($incident.id)/transitions" -ContentType 'application/json' -Body (@{status='investigating'; actor='manual-check'} | ConvertTo-Json)
+try { Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/$($incident.id)/transitions" -ContentType 'application/json' -Body (@{status='closed'; actor='manual-check'} | ConvertTo-Json); throw 'Invalid transition unexpectedly succeeded.' } catch { if ($_.Exception.Response.StatusCode.value__ -ne 409) { throw } }
+$alert = @{fingerprint="manual-fingerprint:$tag"; dedup_key="manual-alert:$tag"; title='Manual alert dedup check'; service='payment-service'; environment='local'; severity='medium'; labels=@{alertname='ManualCheck'}; annotations=@{summary='Controlled validation'}}
+$first = Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/alerts" -ContentType 'application/json' -Body ($alert | ConvertTo-Json -Depth 5)
+$second = Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/alerts" -ContentType 'application/json' -Body ($alert | ConvertTo-Json -Depth 5)
+[pscustomobject]@{incidentId=$incident.id; duplicateIncidentHttpStatus=$duplicate.StatusCode; transitionedStatus='investigating'; firstAlertDeduplicated=$first.deduplicated; secondAlertDeduplicated=$second.deduplicated; alertOccurrences=$second.alert_occurrences} | ConvertTo-Json -Compress
+~~~
+
+Expected results: readiness `ready`; incident create `201`, repeated
+`dedup_key` returns `200`; GET returns the same ID; valid transition returns
+`investigating`; alert ingest returns `deduplicated=false` then `true`, with
+`alert_occurrences=2`. Invalid state transitions return HTTP `409`.
+
+### Re-run automated validation
+
+~~~powershell
+backend/.venv/Scripts/python.exe -m pip install -e "backend[dev]"
+backend/.venv/Scripts/ruff.exe check backend
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+~~~
+
+**Observed results:** Ruff passed; all 9 backend tests passed, including API
+create/list/get/transition, repeated incident key, repeated alert fingerprint,
+execution idempotency uniqueness, and Alembic upgrade on a disposable SQLite
+database. The live migration query returned `0002_incident_domain`. PostgreSQL
+API smoke checks returned `/health/ready = ready`, transitioned an incident
+to `investigating`, and returned alert occurrence count `2` for the repeated
+fingerprint. PostgreSQL contained 2 incidents, 1 alert, and 4 audit events
+after the smoke check; these local verification records are retained.
+
+#### Phase 6.3 execution screenshot
+
+The live Swagger UI shows the running service's incident create/list/get,
+transition, and alert-ingest routes.
+
+![Live OpsPilot API Swagger UI showing incident routes](docs/backend/evidence/incident-domain-api-swagger.jpg)
+
+**Visual evidence:** The Mermaid domain diagram above documents relationships
+and lifecycle. These screenshots supplement the recorded test and live
+smoke-check results.
+
+**Acceptance criteria:** API persists, retrieves, deduplicates, and transitions
+incidents without AI integration. **Complete.**
 
 # 7. Alertmanager integration
 
@@ -1589,14 +1983,19 @@ detection through investigation, approval and verification in the UI.
 
 # Current execution focus
 
-**Phase 5 is complete.** Continue with **Phase 6: Backend foundation**. Keep each later phase open until implementation and acceptance evidence are recorded.
+**Failure-scenario work and Section 6.3 incident-domain work are complete.**
+The API, PostgreSQL, Redis queue, domain migration, deduplication, lifecycle
+transitions, and database-backed tests are implemented and verified. Continue
+with Section 7 Alertmanager webhook integration.
 
-1. [ ] Create backend project metadata, virtual environment, and configuration.
-2. [ ] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
-3. [ ] Add unit/API tests and containerize the backend.
-4. [ ] Design the incident domain and persistence after the service foundation is in place.
+1. [x] Create backend project metadata, virtual environment, and configuration.
+2. [x] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
+3. [x] Add unit/API tests and containerize the backend.
+4. [x] Design and implement the incident domain, persistence, deduplication, and lifecycle.
 
-Do not start later integrations until the Phase 6 backend acceptance criteria are testable.
+The Phase 6 backend foundation and incident-domain acceptance criteria are
+testable and recorded. The next planned work is Section 7 Alertmanager webhook
+integration; AI integrations and remediation remain later roadmap items.
 
 
 

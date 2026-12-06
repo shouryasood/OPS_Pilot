@@ -14,8 +14,9 @@ proposes controlled remediation with human approval.**
 
 > Project status: active development. The local kind cluster, sample
 > payment service, Phase 4 observability stack, and Phase 5 failure
-> simulations have been implemented and verified. Phase 6 backend
-> foundation is next. Other capabilities described here remain target
+> simulations have been implemented and verified. The Phase 6 backend
+> foundation is implemented; its environment, test, and container checks
+> remain open. Other capabilities described here remain target
 > design unless explicitly marked as implemented; architecture and
 > acceptance criteria alone do not show that a feature is working.
 ------------------------------------------------------------------------
@@ -1510,7 +1511,26 @@ cardinality.
 
 ## 18. Local setup
 
-The local kind cluster, namespaces, sample payment service, and Phase 4 observability stack have been exercised. Phase 5 failure scenarios are implemented and verified; continue with Phase 6, the backend foundation. See the [Phase 5 scenario runbook](scenarios/README.md) and [TODO.md](TODO.md) for trigger commands, telemetry, alert evidence, and cleanup.
+The local kind cluster, namespaces, sample payment service, Phase 4 observability stack, and Phase 5 failure scenarios have been exercised. The Phase 6 backend API, PostgreSQL/Redis foundation, and incident domain are implemented in `backend/`. Setup, migrations, API checks, and container build instructions are in [TODO.md](TODO.md#61-fastapi-service), [TODO.md](TODO.md#62-database-and-queue), and [TODO.md](TODO.md#63-incident-domain). See the [failure scenario runbook](scenarios/README.md) for trigger commands, telemetry, alerts, and cleanup.
+
+### Backend foundation
+
+The backend service under `backend/` includes validated settings, JSON structured logs, request IDs, safe exception responses, database-aware readiness, OpenAPI metadata, local frontend CORS, SQLAlchemy domain models, Alembic migrations, and a non-root Dockerfile. Python 3.12 setup, nine backend tests, Ruff, and the local image build passed. PostgreSQL, Redis, API, and queue worker are deployed in the local kind cluster; restart/PVC persistence, migration, incident persistence, lifecycle transitions, and alert deduplication checks passed.
+
+Create and install the isolated environment from the repository root:
+
+~~~powershell
+py -3.12 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
+backend\.venv\Scripts\python.exe -m pytest backend\tests
+~~~
+
+Start the API from `backend/` with `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. Check `/health/live`, `/health/ready`, and `/docs`. Build the image from the repository root with `docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend`. PostgreSQL, Redis, migrations, and the worker are documented in [TODO.md](TODO.md#62-database-and-queue).
+
+### PostgreSQL and Redis
+
+The local PostgreSQL and Redis StatefulSets use 2Gi and 1Gi persistent volume claims in `data`; API and worker workloads run in `opspilot`. PostgreSQL stores the `opspilot` database and a restricted `opspilot_app` role. Credentials are generated into namespace-scoped `data-credentials` Kubernetes Secrets and are not stored in Git. The async SQLAlchemy pool is capped at five connections plus two overflow connections. Alembic revision `0002_incident_domain` adds nine incident-domain tables with indexes and constraints. Tests and live API checks verified incident persistence, retrieval, state transitions, alert fingerprint deduplication, and execution idempotency. Use [TODO.md](TODO.md#62-database-and-queue) and [TODO.md](TODO.md#63-incident-domain) for commands.
 ### Prerequisites
 
 -   Windows 11 with Docker Desktop and WSL2, or Linux/macOS.
@@ -1714,7 +1734,7 @@ Phase 4 evidence screenshots and reproduction commands are recorded in
 `TODO.md` under Sections 4.1–4.3. The local test receiver is not a
 production alert destination.
 
-Phase 4 and Phase 5 acceptance evidence, chart versions, values files, and reproduction commands are recorded in TODO.md and the corresponding runbooks. Continue with the Phase 6 backend foundation.md`.
+Phase 4 and Phase 5 acceptance evidence, chart versions, values files, and reproduction commands are recorded in TODO.md and the corresponding runbooks. Continue with Section 7, Alertmanager webhook integration, after reviewing the completed Phase 6 backend notes.
 
 Deployments and `make` targets should be documented as they become
 implemented. Do not assume a command works merely because it appears in
