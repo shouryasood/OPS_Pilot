@@ -8,10 +8,9 @@
 >
 > Mark a task complete only after its acceptance criteria have been
 > verified. The local kind cluster, payment service, Phase 4 observability,
-> and Phase 5 failure scenarios have been verified in the current cluster.
-> Backend foundation work is underway. Section 6.1 and 6.2 implementation and
-> local-cluster checks are recorded in their sections; later features remain
-> planned until their own acceptance checks pass.
+> Phase 5 failure scenarios, and backend data/queue foundation have been
+> verified in the current cluster. Remaining backend features are tracked
+> below until their own acceptance checks pass.
 ## Project metadata
 
 -   **Project:** OpsPilot --- AI-Powered SRE Incident Response Platform
@@ -1369,39 +1368,172 @@ flowchart LR
 ### Bash / Git Bash equivalents
 
 ~~~bash
-kubectl config current-context # expect kind-opspilot
-kubectl create secret generic data-credentials -n data \\
-  --from-literal=postgres-password="$(openssl rand -hex 32)" \\
-  --from-literal=app-password="$(openssl rand -hex 32)" \\
-  --from-literal=redis-password="$(openssl rand -hex 32)" \\
-  --dry-run=client -o yaml | kubectl apply -f -
+test "$(kubectl config current-context)" = kind-opspilot
+DB_ADMIN_PASSWORD="$(openssl rand -hex 32)"
+DB_APP_PASSWORD="$(openssl rand -hex 32)"
+REDIS_PASSWORD="$(openssl rand -hex 32)"
+for namespace in data opspilot; do
+  kubectl create secret generic data-credentials -n "$namespace" \\
+    --from-literal="postgres-password=$DB_ADMIN_PASSWORD" \\
+    --from-literal="app-password=$DB_APP_PASSWORD" \\
+    --from-literal="redis-password=$REDIS_PASSWORD" \\
+    --dry-run=client -o yaml | kubectl apply -f -
+done
 kubectl create configmap postgresql-bootstrap -n data \\
   --from-file=01-create-app-role.sh=infrastructure/data/postgres-init.sh \\
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f infrastructure/data/postgres.yaml
 kubectl apply -f infrastructure/data/redis.yaml
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl apply -f infrastructure/data/backend.yaml
+kubectl rollout status statefulset/postgresql -n data --timeout=240s
+kubectl rollout status statefulset/redis -n data --timeout=240s
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
 ~~~
+
+In a separate Bash terminal, keep the database forward running, then apply the migration using the same app password variable:
+
+~~~bash
+kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1
+~~~
+
+~~~bash
+OPSPILOT_BACKEND_DATABASE_URL="postgresql+asyncpg://opspilot_app:${DB_APP_PASSWORD}@127.0.0.1:5433/opspilot" \\
+  (cd backend && .venv/bin/python -m alembic -c alembic.ini upgrade head)
+~~~
+
+For Bash persistence and worker-restart commands, use the equivalent `kubectl exec`, `kubectl rollout restart`, and `kubectl logs` commands from the PowerShell block above; namespace names and expected result (`persisted`, then `job_processed`) are the same.
 
 ## 6.3 Incident domain
 
--   [ ] Create incident model.
--   [ ] Create alert model.
--   [ ] Create investigation model.
--   [ ] Create evidence model.
--   [ ] Create root-cause hypothesis model.
--   [ ] Create remediation plan model.
--   [ ] Create approval model.
--   [ ] Create execution model.
--   [ ] Create audit event model.
--   [ ] Add indexes and constraints.
--   [ ] Add incident lifecycle state machine.
--   [ ] Add transition validation.
--   [ ] Add alert deduplication.
--   [ ] Add idempotency constraints.
--   [ ] Add database migration tests.
+**Status: implemented and verified on 2026-12-06** in the local `kind-opspilot`
+cluster. The backend stores incidents and related domain records in PostgreSQL,
+supports incident create/list/get/state transition and alert ingestion, and
+deduplicates incidents by `dedup_key` and alerts by stable `fingerprint`.
 
-**Acceptance criteria:** API can persist, retrieve, deduplicate and
-transition incidents without AI integration.
+- [x] Add Incident, Alert, Investigation, Evidence, RootCauseHypothesis,
+      RemediationPlan, Approval, Execution, and AuditEvent SQLAlchemy models.
+- [x] Add indexes for incident status/severity, service/environment, creation
+      time, alert receipt, evidence, hypotheses, and audit history.
+- [x] Add database checks for incident severity/status, investigation status,
+      hypothesis confidence, and remediation/approval state.
+- [x] Add unique incident `dedup_key`, alert `fingerprint`, and execution
+      `idempotency_key` constraints.
+- [x] Add the incident lifecycle state machine and reject illegal transitions.
+- [x] Persist and retrieve incidents through the versioned REST API.
+- [x] Ingest alert records; repeated fingerprints increment `occurrence_count`
+      and return the original incident.
+- [x] Persist audit events for incident creation, status changes, and alert
+      receipt.
+- [x] Add Alembic revision `0002_incident_domain` and upgrade the local database.
+- [x] Add database-backed API tests and an Alembic upgrade test using a
+      disposable SQLite database.
+- [x] Build/load the updated backend image and roll out API and worker.
+
+### Domain model and workflow
+
+~~~mermaid
+flowchart LR
+  Alert[Alert fingerprint] -->|deduplicates| Incident[Incident dedup_key]
+  Incident --> Investigation
+  Investigation --> Evidence
+  Incident --> Hypothesis[Root cause hypothesis]
+  Incident --> Plan[Remediation plan]
+  Plan --> Approval
+  Plan --> Execution[Idempotent execution]
+  Incident --> Audit[Audit events]
+  Incident --> State[Open → Acknowledged → Investigating → Mitigated → Resolved → Closed]
+  classDef intake fill:#FFF3E0,stroke:#EF6C00,color:#E65100
+  classDef record fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+  classDef control fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+  class Alert intake
+  class Incident,Investigation,Evidence,Hypothesis,Plan record
+  class Approval,Execution,Audit,State control
+~~~
+
+### Apply the migration and update the local backend
+
+The PostgreSQL port-forward must run in a separate terminal. Re-create it if
+the forwarding process ended after the database Pod restarted, and leave it
+open while applying migrations.
+
+~~~powershell
+kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1
+~~~
+
+~~~powershell
+& ./scripts/backend/run-migrations.ps1
+kubectl exec -n data statefulset/postgresql -- psql -U postgres_admin -d opspilot -c 'SELECT version_num FROM alembic_version;'
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl rollout restart deployment/opspilot-backend deployment/opspilot-worker -n opspilot
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+kubectl get pods -n opspilot -o wide
+~~~
+
+Expected migration revision is `0002_incident_domain`; both deployments should
+finish with Ready Pods. The helper reads the app password from Kubernetes
+Secret in memory and clears its environment variable on exit.
+
+### Verify API persistence, lifecycle transitions, and alert deduplication
+
+Keep this API forward open in a separate terminal; re-create it after the
+rollout if the prior forward stopped:
+
+~~~powershell
+kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1
+~~~
+
+~~~powershell
+$base = 'http://127.0.0.1:18080'
+Invoke-RestMethod "$base/health/ready"
+$tag = [guid]::NewGuid().ToString('N')
+$body = @{dedup_key="manual:$tag"; title='Manual incident API check'; service='payment-service'; environment='local'; severity='low'}
+$incident = Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents" -ContentType 'application/json' -Body ($body | ConvertTo-Json)
+$duplicate = Invoke-WebRequest -Method Post -Uri "$base/api/v1/incidents" -ContentType 'application/json' -Body ($body | ConvertTo-Json)
+if (($duplicate.Content | ConvertFrom-Json).id -ne $incident.id) { throw 'Dedup key returned a different incident.' }
+Invoke-RestMethod "$base/api/v1/incidents/$($incident.id)"
+Invoke-RestMethod "$base/api/v1/incidents?limit=20"
+Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/$($incident.id)/transitions" -ContentType 'application/json' -Body (@{status='investigating'; actor='manual-check'} | ConvertTo-Json)
+try { Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/$($incident.id)/transitions" -ContentType 'application/json' -Body (@{status='closed'; actor='manual-check'} | ConvertTo-Json); throw 'Invalid transition unexpectedly succeeded.' } catch { if ($_.Exception.Response.StatusCode.value__ -ne 409) { throw } }
+$alert = @{fingerprint="manual-fingerprint:$tag"; dedup_key="manual-alert:$tag"; title='Manual alert dedup check'; service='payment-service'; environment='local'; severity='medium'; labels=@{alertname='ManualCheck'}; annotations=@{summary='Controlled validation'}}
+$first = Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/alerts" -ContentType 'application/json' -Body ($alert | ConvertTo-Json -Depth 5)
+$second = Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/alerts" -ContentType 'application/json' -Body ($alert | ConvertTo-Json -Depth 5)
+[pscustomobject]@{incidentId=$incident.id; duplicateIncidentHttpStatus=$duplicate.StatusCode; transitionedStatus='investigating'; firstAlertDeduplicated=$first.deduplicated; secondAlertDeduplicated=$second.deduplicated; alertOccurrences=$second.alert_occurrences} | ConvertTo-Json -Compress
+~~~
+
+Expected results: readiness `ready`; incident create `201`, repeated
+`dedup_key` returns `200`; GET returns the same ID; valid transition returns
+`investigating`; alert ingest returns `deduplicated=false` then `true`, with
+`alert_occurrences=2`. Invalid state transitions return HTTP `409`.
+
+### Re-run automated validation
+
+~~~powershell
+backend/.venv/Scripts/python.exe -m pip install -e "backend[dev]"
+backend/.venv/Scripts/ruff.exe check backend
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+~~~
+
+**Observed results:** Ruff passed; all 9 backend tests passed, including API
+create/list/get/transition, repeated incident key, repeated alert fingerprint,
+execution idempotency uniqueness, and Alembic upgrade on a disposable SQLite
+database. The live migration query returned `0002_incident_domain`. PostgreSQL
+API smoke checks returned `/health/ready = ready`, transitioned an incident
+to `investigating`, and returned alert occurrence count `2` for the repeated
+fingerprint. PostgreSQL contained 2 incidents, 1 alert, and 4 audit events
+after the smoke check; these local verification records are retained.
+
+**Visual evidence:** The Mermaid domain diagram above documents relationships
+and lifecycle. Execution evidence is the test output and smoke-check output
+recorded here. No Chrome/desktop screenshot was captured because the project
+instruction is to avoid computer-use browser automation.
+
+**Acceptance criteria:** API persists, retrieves, deduplicates, and transitions
+incidents without AI integration. **Complete.**
 
 # 7. Alertmanager integration
 
@@ -1776,14 +1908,19 @@ detection through investigation, approval and verification in the UI.
 
 # Current execution focus
 
-**Phase 5 is complete.** Continue with **Phase 6: Backend foundation**. Keep each later phase open until implementation and acceptance evidence are recorded.
+**Failure-scenario work and Section 6.3 incident-domain work are complete.**
+The API, PostgreSQL, Redis queue, domain migration, deduplication, lifecycle
+transitions, and database-backed tests are implemented and verified. Continue
+with Section 7 Alertmanager webhook integration.
 
-1. [ ] Create backend project metadata, virtual environment, and configuration.
-2. [ ] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
-3. [ ] Add unit/API tests and containerize the backend.
-4. [ ] Design the incident domain and persistence after the service foundation is in place.
+1. [x] Create backend project metadata, virtual environment, and configuration.
+2. [x] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
+3. [x] Add unit/API tests and containerize the backend.
+4. [x] Design and implement the incident domain, persistence, deduplication, and lifecycle.
 
-Do not start later integrations until the Phase 6 backend acceptance criteria are testable.
+The Phase 6 backend foundation and incident-domain acceptance criteria are
+testable and recorded. The next planned work is Section 7 Alertmanager webhook
+integration; AI integrations and remediation remain later roadmap items.
 
 
 

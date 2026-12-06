@@ -8,6 +8,7 @@ alembic<2.0,>=1.14
 redis<7.0,>=5.2
 
 [dev]
+aiosqlite<1.0,>=0.20
 httpx<1.0,>=0.27
 pytest<9.0,>=8.3
 ruff<1.0,>=0.8

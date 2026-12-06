@@ -3,6 +3,9 @@ __pycache__/
 *.py[cod]
 .venv/
 backend/.venv/
+**/.env
+**/.env.*
+!**/.env.example
 .pytest_cache/
 .ruff_cache/
 coverage.xml

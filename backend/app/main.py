@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.database import check_database
+from app.incidents import router as incident_router
 from app.logging_config import configure_logging
 from app.queue import enqueue_probe, ping_queue
 
@@ -25,7 +26,7 @@ app = FastAPI(
     description=(
         "Backend API for receiving operational alerts and managing incident "
         "investigations. The initial service exposes health endpoints and "
-        "request diagnostics; domain APIs are added in subsequent work."
+        "request diagnostics, and persists incidents and incoming alerts."
     ),
     version="0.1.0",
     contact={"name": "OpsPilot maintainers"},
@@ -40,6 +41,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
     expose_headers=["X-Request-ID"],
 )
+app.include_router(incident_router)
 
 
 @app.middleware("http")
