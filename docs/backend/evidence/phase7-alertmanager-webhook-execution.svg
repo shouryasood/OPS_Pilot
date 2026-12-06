@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-labelledby="title desc">
+  <title id="title">Phase 7 Prometheus to Alertmanager webhook execution evidence</title>
+  <desc id="desc">Rendered summary of controlled payment-service HTTP failures firing a Prometheus alert, Alertmanager routing it to OpsPilot, PostgreSQL persistence, worker consumption, duplicate delivery, and passing backend checks.</desc>
+  <rect width="1280" height="760" fill="#10151d"/>
+  <rect x="24" y="24" width="1232" height="712" rx="18" fill="#18212b" stroke="#455a64" stroke-width="2"/>
+  <rect x="24" y="24" width="1232" height="72" rx="18" fill="#1976d2"/>
+  <path d="M24 78h1232v18H24z" fill="#1976d2"/>
+  <circle cx="58" cy="60" r="8" fill="#ef5350"/><circle cx="84" cy="60" r="8" fill="#ffca28"/><circle cx="110" cy="60" r="8" fill="#66bb6a"/>
+  <text x="145" y="67" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" fill="#fff">PHASE 7 · PROMETHEUS → ALERTMANAGER → OPSPILOT</text>
+  <text x="48" y="128" font-family="Segoe UI,Arial,sans-serif" font-size="15" fill="#b0bec5">Evidence rendered from actual PowerShell, Prometheus, Alertmanager, PostgreSQL, worker, and pytest outputs · 2026-12-06</text>
+
+  <rect x="48" y="154" width="572" height="196" rx="12" fill="#202c38" stroke="#42a5f5" stroke-width="2"/>
+  <text x="72" y="188" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" fill="#90caf9">1 · Controlled 5xx → Prometheus rule</text>
+  <text x="72" y="223" font-family="Consolas,monospace" font-size="15" fill="#e3f2fd">30 /demo/fail requests → 30 HTTP 500</text>
+  <text x="72" y="250" font-family="Consolas,monospace" font-size="15" fill="#e3f2fd">5xx ratio: 22.4% · threshold: 5%</text>
+  <text x="72" y="277" font-family="Consolas,monospace" font-size="15" fill="#e3f2fd">PaymentServiceHigh5xxRate → FIRING</text>
+  <text x="72" y="319" font-family="Consolas,monospace" font-size="14" fill="#90caf9">Alertmanager receiver: opspilot-webhook</text>
+
+  <rect x="644" y="154" width="588" height="196" rx="12" fill="#202c38" stroke="#66bb6a" stroke-width="2"/>
+  <text x="668" y="188" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" fill="#a5d6a7">2 · PostgreSQL durable records for this alert</text>
+  <text x="668" y="226" font-family="Consolas,monospace" font-size="16" fill="#e8f5e9">incidents:       1</text>
+  <text x="668" y="254" font-family="Consolas,monospace" font-size="16" fill="#e8f5e9">alerts:          1  (occurrence_count: 3)</text>
+  <text x="668" y="282" font-family="Consolas,monospace" font-size="16" fill="#e8f5e9">investigations:  1</text>
+  <text x="668" y="310" font-family="Consolas,monospace" font-size="16" fill="#e8f5e9">audit events:    2</text>
+  <text x="668" y="333" font-family="Consolas,monospace" font-size="12" fill="#a5d6a7">Two identical replays created no new records.</text>
+
+  <rect x="48" y="374" width="572" height="162" rx="12" fill="#202c38" stroke="#ab47bc" stroke-width="2"/>
+  <text x="72" y="408" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" fill="#ce93d8">3 · Worker consumed investigation</text>
+  <text x="72" y="446" font-family="Consolas,monospace" font-size="14" fill="#f3e5f5">event: investigation_task_received</text>
+  <text x="72" y="473" font-family="Consolas,monospace" font-size="14" fill="#f3e5f5">job_type: investigate</text>
+  <text x="72" y="500" font-family="Consolas,monospace" font-size="14" fill="#f3e5f5">incident_id: 180ec668-f3b2-459c-a2c2-ffc4b90b9cbd</text>
+
+  <rect x="644" y="374" width="588" height="162" rx="12" fill="#202c38" stroke="#ffb74d" stroke-width="2"/>
+  <text x="668" y="408" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" fill="#ffcc80">4 · Duplicate delivery response</text>
+  <text x="668" y="446" font-family="Consolas,monospace" font-size="14" fill="#fff3e0">status: accepted · received: 1</text>
+  <text x="668" y="473" font-family="Consolas,monospace" font-size="14" fill="#fff3e0">deduplicated_alerts: 1 · incidents_created: 0</text>
+  <text x="668" y="500" font-family="Consolas,monospace" font-size="14" fill="#fff3e0">investigations_queued: 0 · same incident ID reused</text>
+
+  <rect x="48" y="560" width="1184" height="142" rx="12" fill="#202c38" stroke="#78909c" stroke-width="2"/>
+  <text x="72" y="596" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" fill="#cfd8dc">Verification checks</text>
+  <text x="72" y="633" font-family="Consolas,monospace" font-size="16" fill="#c8e6c9">16 backend tests passed</text>
+  <text x="378" y="633" font-family="Consolas,monospace" font-size="16" fill="#c8e6c9">Ruff: all checks passed</text>
+  <text x="686" y="633" font-family="Consolas,monospace" font-size="16" fill="#c8e6c9">Helm chart: 94.5.0</text>
+  <text x="72" y="672" font-family="Segoe UI,Arial,sans-serif" font-size="14" fill="#b0bec5">Generated visual report of real execution output, not a desktop/browser capture. A separate synthetic API probe remains as local QA data.</text>
+</svg>

@@ -175,6 +175,10 @@ def test_batch_alerts_group_to_one_incident_and_keep_safe_labels(
 
     monkeypatch.setattr("app.alertmanager.enqueue_investigation", enqueue)
     payload = payment_alert_payload()
+    payload["commonAnnotations"]["debug"] = "password=do-not-store"
+    payload["commonAnnotations"]["description"] = (
+        "Payment endpoint errors increased; token=do-not-store"
+    )
     alert_two = dict(payload["alerts"][0])
     alert_two["fingerprint"] = "fingerprint-5xx-second-pod"
     alert_two["labels"] = {**alert_two["labels"], "pod": "private-pod-name"}
@@ -193,6 +197,11 @@ def test_batch_alerts_group_to_one_incident_and_keep_safe_labels(
     assert len(stored_alerts) == 2
     assert all("pod" not in alert.labels for alert in stored_alerts)
     assert all(alert.labels["service"] == "payment-service" for alert in stored_alerts)
+    assert all("debug" not in alert.annotations for alert in stored_alerts)
+    assert all(
+        alert.annotations["description"].endswith("token=[REDACTED]")
+        for alert in stored_alerts
+    )
 
 
 def test_resolved_alert_is_persisted_without_queueing(
