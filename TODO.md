@@ -22,6 +22,15 @@
 -   **Frontend:** React + TypeScript
 -   **Target first release:** v0.1 infrastructure foundation
 
+## Progress snapshot
+
+-   **Completed by project owner:** local kind cluster, four namespaces,
+    payment-service image and Kubernetes deployment, and service smoke test.
+-   **Current phase:** Phase 4 — Observability stack.
+-   **Next gate:** verify Prometheus scraping, Loki log collection,
+    Grafana dashboards, and an Alertmanager test notification before
+    starting Phase 5 failure simulations.
+
 ------------------------------------------------------------------------
 
 ## Diagram color key
