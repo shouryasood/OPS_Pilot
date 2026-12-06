@@ -12,10 +12,12 @@ investigates infrastructure incidents, correlates observability data and
 deployment history, produces evidence-backed root-cause hypotheses, and
 proposes controlled remediation with human approval.**
 
-> Project status: planned / active development. Capabilities described
-> here are target design unless explicitly marked as implemented. Do not
-> interpret the architecture or acceptance criteria as evidence that a
-> feature is already working.
+> Project status: active development. The local kind cluster and sample
+> payment service have been completed and smoke-tested by the project
+> owner. The next milestone is the observability stack. Other capabilities
+> described here remain target design unless explicitly marked as
+> implemented; architecture and acceptance criteria alone do not show
+> that a feature is working.
 
 ------------------------------------------------------------------------
 
@@ -1509,8 +1511,12 @@ cardinality.
 
 ## 18. Local setup
 
-The following is the intended setup sequence. Exact commands and chart
-values should be pinned and validated as implementation files are added.
+This section records the current local development baseline and the next
+implementation phase. The project owner reports that the kind cluster,
+namespaces, payment-service image and Kubernetes deployment are in place
+and the service has been smoke-tested. The observability stack is the next
+milestone; do not mark its acceptance criteria complete until each check
+below has been performed.
 
 ### Prerequisites
 
@@ -1558,17 +1564,57 @@ Copy-Item .env.example .env
 
 Edit `.env` locally and provide required values. Never commit it.
 
-Create the local cluster once the kind configuration exists:
+Create the local cluster (skip if it is already running):
 
 ``` powershell
 kind create cluster --config infrastructure/kind/cluster.yaml --wait 5m
 ```
 
-Apply namespaces:
+Apply namespaces (safe to repeat):
 
 ``` powershell
 kubectl apply -f infrastructure/kind/namespaces.yaml
 ```
+
+Build and load the sample service image, then deploy it:
+
+``` powershell
+docker build -t opspilot/payment-service:0.1.0 -f sample-app/Dockerfile sample-app
+kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
+kubectl apply -f sample-app/k8s/payment-service.yaml
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+```
+
+Smoke-test the app by port-forwarding the service in one terminal:
+
+``` powershell
+kubectl port-forward -n demo-app svc/payment-service 8000:8000
+```
+
+Then, in another terminal:
+
+``` powershell
+Invoke-RestMethod http://localhost:8000/health; Invoke-RestMethod http://localhost:8000/ready; Invoke-RestMethod -Method Post -Uri http://localhost:8000/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}'
+```
+
+### Current milestone: observability
+
+1. Install Prometheus and Alertmanager into `monitoring` with pinned Helm
+   chart versions; verify their pods are ready.
+2. Configure Prometheus to scrape the payment service's `/metrics`
+   endpoint using a `ServiceMonitor` or the chart's supported scrape
+   configuration; verify the target is healthy.
+3. Install Loki and Alloy; verify payment-service logs can be queried in
+   Loki.
+4. Configure Grafana data sources for Prometheus and Loki and add a basic
+   payment-service dashboard.
+5. Generate traffic, confirm corresponding metrics and logs arrive, and
+   fire a test alert through Alertmanager.
+
+Record the exact chart versions, values files, and verification commands
+in the repository as these components are implemented. Once these checks
+pass, continue to Section 21's v0.2 observability exit criteria and the
+failure-simulation tasks in `TODO.md`.
 
 Deployments and `make` targets should be documented as they become
 implemented. Do not assume a command works merely because it appears in
