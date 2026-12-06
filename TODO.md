@@ -457,7 +457,7 @@ evaluation error.
 ### Payment alert firing verification
 
 Open Prometheus on local port 19091 (use another free local port if
-needed), then visit `http://127.0.0.1:19091/alerts` and expand the
+needed), then visit `http://localhost:19091/alerts` and expand the
 `payment-service` group:
 
 ```powershell
@@ -579,10 +579,9 @@ kubectl get pods -n demo-app -l app=payment-service
 `PaymentServiceHigh5xxRate`; 60 one-second requests triggered
 `PaymentServiceHighP95Latency`; terminating PID 1 increased the container
 restart counter and triggered `PaymentServiceContainerRestarted`. All
-three were observed firing. During the original Phase 4 check, payment
-notifications reached the sample application's `local-webhook`. Phase 7
-now routes them to the OpsPilot API receiver; the live firing notification
-and resolved-notification configuration are documented in Section 7.
+three were observed firing. The payment alert notifications reached
+`local-webhook`. Resolved notifications are enabled with
+`send_resolved: true`; a separate full-resolution delivery was not awaited.
 
 Screenshot evidence supplied by the project owner:
 
@@ -957,7 +956,7 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
 **Verified:** Grafana `/api/health` returned `database=ok`; its dashboard API returned `Payment Service Overview` with eight panels. Prometheus and Loki datasource health endpoints both returned `OK`. The Loki panel uses `{namespace="demo-app",container="payment-service"} | json`.
 
 Open the running dashboard directly at
-[http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1).
+[http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1).
 
 <p><strong>Static dashboard data preview from the tracked Grafana JSON and live Prometheus/Loki queries; this is not a screenshot of Grafana's browser UI.</strong></p>
 <img src="docs/observability/evidence/grafana-payment-dashboard.png" alt="Static API-backed preview of the eight-panel payment-service dashboard and structured Loki logs" width="900">
@@ -1342,19 +1341,19 @@ commit passwords from Kubernetes Secrets.
 <tr>
 <td>Grafana payment dashboard</td>
 <td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Payment Service Overview</a> · <a href="http://127.0.0.1:13000/explore">Grafana Explore / Loki</a></td>
-<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80 --address 127.0.0.1</code></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80</code></td>
 <td>Use the browser links; Grafana credentials remain in the monitoring Secret.</td>
 </tr>
 <tr>
 <td>Prometheus</td>
 <td><a href="http://127.0.0.1:19091/targets">Targets</a> · <a href="http://127.0.0.1:19091/alerts">Alerts</a> · <a href="http://127.0.0.1:19091/query">Query</a></td>
-<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090 --address 127.0.0.1</code></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090</code></td>
 <td>Use the browser links while the forward is running.</td>
 </tr>
 <tr>
 <td>Alertmanager</td>
 <td><a href="http://127.0.0.1:9093">Alertmanager status</a></td>
-<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 --address 127.0.0.1</code></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093</code></td>
 <td>Use the browser link while the forward is running.</td>
 </tr>
 </tbody>
@@ -1726,8 +1725,35 @@ multiple pod alerts, resolved alerts, database failure, and Redis retry.
 #### Phase 7 execution evidence
 
 This visual is rendered from the actual command and live API/database
-outputs. It is not a browser or desktop screenshot; no user desktop was
-controlled for this run.
+outputs. The SVG below is a generated visual report, not a browser or
+desktop screenshot. The following five supplied images are screenshots of
+Prometheus and Alertmanager and are included as supplementary observability
+evidence.
+
+![Alertmanager grouped alert view; the payment-service receiver is not visible in this capture](docs/backend/evidence/phase7/alertmanager-grouped-alerts.png)
+
+Alertmanager groups are visible; this capture does not show the payment-service webhook receiver.
+
+![Prometheus Alerts page showing payment alert rules inactive and failure-scenario alerts firing](docs/backend/evidence/phase7/prometheus-alerts-overview.png)
+
+Payment 5xx, latency, and restart rules are inactive in this capture; failure-scenario alerts are firing.
+
+![Prometheus rule health showing payment-service rules evaluating successfully](docs/backend/evidence/phase7/prometheus-rule-health.png)
+
+The payment-service alert rules report healthy evaluations in Prometheus.
+
+![Prometheus target health showing payment-service and Alertmanager scrape targets up](docs/backend/evidence/phase7/prometheus-target-health.png)
+
+Prometheus reports the payment-service and Alertmanager scrape targets as UP.
+
+![Prometheus query results for ALERTS with alertstate firing](docs/backend/evidence/phase7/prometheus-firing-alerts-query.png)
+
+The query returns firing alert series; the visible results are cluster and failure-scenario alerts.
+
+The screenshots document the monitoring state shown at capture time. To
+evidence Phase 7 live webhook delivery, capture a separate view while the
+payment-service alert is firing and verify its notification appears in
+Alertmanager and the backend incident record.
 
 ![Phase 7 Prometheus, Alertmanager, backend persistence, worker, and duplicate-delivery execution evidence](docs/backend/evidence/phase7-alertmanager-webhook-execution.svg)
 
@@ -2085,22 +2111,19 @@ detection through investigation, approval and verification in the UI.
 
 # Current execution focus
 
-**Sections 4–7 are complete.** The local observability and failure-simulation
-work, backend API, PostgreSQL/Redis queue, incident domain, and Alertmanager
-webhook path are implemented and verified. The Prometheus-generated payment
-5xx alert produced one incident and investigation; repeated webhook delivery
-was deduplicated. Continue with Section 8 Claude integration.
+**Failure-scenario work and Section 6.3 incident-domain work are complete.**
+The API, PostgreSQL, Redis queue, domain migration, deduplication, lifecycle
+transitions, and database-backed tests are implemented and verified. Continue
+with Section 7 Alertmanager webhook integration.
 
 1. [x] Create backend project metadata, virtual environment, and configuration.
 2. [x] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
 3. [x] Add unit/API tests and containerize the backend.
 4. [x] Design and implement the incident domain, persistence, deduplication, and lifecycle.
-5. [x] Connect Alertmanager to the backend, persist/deduplicate alerts, queue investigations, and verify the live Prometheus-to-worker path.
 
-The Phase 6 backend and Phase 7 Alertmanager acceptance criteria are complete
-and recorded. The next planned work is Section 8 Claude integration; MCP
-tools, user interface, and human-approved remediation remain later roadmap
-items.
+The Phase 6 backend foundation and incident-domain acceptance criteria are
+testable and recorded. The next planned work is Section 7 Alertmanager webhook
+integration; AI integrations and remediation remain later roadmap items.
 
 
 

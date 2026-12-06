@@ -45,6 +45,15 @@ service and port table is in [TODO.md](../../TODO.md#local-port-forward-map).
 The live webhook acceptance run and payload contract are documented in
 [TODO.md](../../TODO.md#7-alertmanager-integration).
 
+<table>
+<thead><tr><th style="background-color:#1976D2;color:#FFFFFF;">Tool</th><th style="background-color:#1976D2;color:#FFFFFF;">Step 1 · Start port-forward</th><th style="background-color:#1976D2;color:#FFFFFF;">Step 2 · Open or verify</th></tr></thead>
+<tbody>
+<tr style="background-color:#FFF3E0;"><td>Alertmanager</td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:9093">Open Alertmanager</a> · <code>Invoke-RestMethod http://127.0.0.1:9093/-/ready</code></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Prometheus</td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:19091/alerts">Open Prometheus alerts</a></td></tr>
+<tr style="background-color:#E8EAF6;"><td>OpsPilot API</td><td><code>kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:18080/docs">Open Swagger</a> · <a href="http://127.0.0.1:18080/health/ready">Check readiness</a></td></tr>
+</tbody>
+</table>
+
 The backend accepts Alertmanager v4 payloads, allows operational labels
 and summary/description/runbook annotations, drops unrelated labels such as
 pod names, redacts common secret patterns, and deduplicates alert fingerprints
