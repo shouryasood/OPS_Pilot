@@ -8,9 +8,9 @@
 >
 > Mark a task complete only after its acceptance criteria have been
 > verified. The local kind cluster, payment service, Phase 4 observability,
-> Phase 5 failure scenarios, and backend data/queue foundation have been
-> verified in the current cluster. Remaining backend features are tracked
-> below until their own acceptance checks pass.
+> Phase 5 failure scenarios, Phase 6 backend and incident domain, and Phase 7
+> Alertmanager intake have been verified in the current cluster. Later AI,
+> MCP, UI, and remediation work remains open.
 ## Project metadata
 
 -   **Project:** OpsPilot --- AI-Powered SRE Incident Response Platform
@@ -23,11 +23,11 @@
 
 ## Progress snapshot
 
--   **Completed:** local kind cluster, payment-service deployment, Phase 4 observability, and Phase 5 failure-simulation acceptance checks.
+-   **Completed:** local kind cluster, payment-service deployment, Phase 4 observability, Phase 5 failure-simulation acceptance checks, Phase 6 backend/domain foundation, and Phase 7 Alertmanager integration.
 -   **Sections 0–3 audit (2026-12-06):** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
--   **Verified in this update:** controlled 5xx, p95 latency, and restart alerts fired; Alertmanager delivered notifications to the in-cluster receiver; Loki logs remained queryable after outage/recovery; Grafana data sources and the provisioned dashboard passed API health checks.
+-   **Verified in this update:** Alertmanager routed a synthetic firing alert to the backend webhook; PostgreSQL persisted one incident, alert, investigation, and two audit events; the worker consumed the job; two identical webhook replays did not create extra records. All 16 backend tests and Ruff passed.
 -   **Phase 5 verification:** all seven custom scenario alerts fired; controlled 5xx, database-timeout, and high-latency traffic was exercised; Loki returned structured timeout records; the lab quota and worker-only placement were checked; reset preserved demo-app and monitoring.
--   **Current phase:** Phase 5 acceptance passed; backend API, PostgreSQL, Redis, and worker foundation deployed and verified locally.
+-   **Current phase:** Phase 7 acceptance passed; next planned work is Phase 8 Claude integration.
 -   **Local cluster note:** use the tested port map in Section 4.1. Loki runs monolithic with caches disabled for the small kind cluster.
 
 ------------------------------------------------------------------------
@@ -421,9 +421,12 @@ The payment-service ServiceMonitor is `1 / 1 up`. Baseline screenshots
 show request and latency series and all three rules evaluating as
 `INACTIVE`; controlled tests later observed each payment alert firing.
 The 5xx rule matches the Instrumentator's `status="5xx"` class label.
-Alertmanager delivered notifications to `local-webhook`. Earlier
-screenshots showed some built-in kind control-plane scrape targets down;
-triage those local cluster signals separately from the payment service.
+During the initial Phase 4 verification, Alertmanager delivered payment
+alerts to the sample application's `local-webhook`. Phase 7 replaces that
+temporary receiver with the version-controlled OpsPilot API receiver in
+`alertmanager-opspilot.yaml`. Earlier screenshots showed some built-in kind
+control-plane scrape targets down; triage those local cluster signals
+separately from the payment service.
 
 Commands used to add the chart repositories, install the pinned chart,
 and inspect monitoring workloads:
@@ -431,7 +434,7 @@ and inspect monitoring workloads:
 ```powershell
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo update
-helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.5.0 --namespace monitoring --create-namespace --values infrastructure/monitoring/prometheus/values.yaml --values infrastructure/monitoring/prometheus/alertmanager.local.yaml --wait --timeout 10m
+helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.5.0 --namespace monitoring --create-namespace --values infrastructure/monitoring/prometheus/values.yaml --values infrastructure/monitoring/prometheus/alertmanager-opspilot.yaml --wait --timeout 10m
 kubectl get pods -n monitoring
 ```
 
@@ -481,63 +484,28 @@ An `INACTIVE` alert indicates successful evaluation with no current
 incident; `UNKNOWN` is not a successful validation. The local-only test
 routes now provide controlled failures without logging payment bodies.
 
-### Configure and test the local Alertmanager webhook
+### Alertmanager receiver history and current route
 
-Use an in-cluster FastAPI receiver for local tests. The local override is
-ignored by Git. It routes only `service="payment-service"` alerts to
-`http://payment-service.demo-app.svc.cluster.local:8000/demo/alertmanager-webhook`;
-all other alerts go to the `null` receiver. The receiver validates the
-Alertmanager JSON payload and returns HTTP 200.
+The initial Phase 4 test used the ignored `alertmanager.local.yaml` file to
+forward notifications to the sample payment app. That file is now a legacy
+local override and must not be included when deploying the current receiver.
+The tracked `alertmanager-opspilot.yaml` routes
+`service="payment-service"` notifications to
+`http://opspilot-backend.opspilot.svc.cluster.local:8080/api/v1/alerts/webhook`;
+all other alerts still go to the `null` receiver. Resolved notifications are
+enabled, and the receiver caps each batch at 100 alerts with a 5-second
+delivery timeout.
 
-```yaml
-alertmanager:
-  config:
-    global:
-      resolve_timeout: 5m
-    route:
-      receiver: "null"
-      group_by: [alertname, service, severity]
-      group_wait: 5s
-      group_interval: 30s
-      repeat_interval: 1h
-      routes:
-        - matchers:
-            - service="payment-service"
-          receiver: local-webhook
-    receivers:
-      - name: "null"
-      - name: local-webhook
-        webhook_configs:
-          - url: http://payment-service.demo-app.svc.cluster.local:8000/demo/alertmanager-webhook
-            send_resolved: true
-```
-
-After putting the actual URL in that untracked local file, upgrade the
-existing release with both values files and check the request bin for a
-firing notification:
+Use the pinned chart and tracked configuration:
 
 ```powershell
-helm upgrade kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.5.0 --namespace monitoring --values infrastructure/monitoring/prometheus/values.yaml --values infrastructure/monitoring/prometheus/alertmanager.local.yaml --wait --timeout 10m
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
+helm upgrade kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.5.0 --namespace monitoring --reset-values --values infrastructure/monitoring/prometheus/values.yaml --values infrastructure/monitoring/prometheus/alertmanager-opspilot.yaml --wait --timeout 10m
 ```
 
-Document `alertname`, `severity`, `service`, `team`, `summary`,
-`description`, and `runbook_url` in `docs/operations/alerts.md` after
-verifying the delivered payload.
-
-Before writing the local receiver file, make sure it will not be
-committed. This repo may not yet have a `.gitignore`:
-
-```powershell
-if (-not (Test-Path .gitignore)) { New-Item -ItemType File .gitignore | Out-Null }
-if (-not (Select-String -Path .gitignore -Pattern '^infrastructure/monitoring/prometheus/alertmanager\.local\.yaml$' -Quiet)) { Add-Content .gitignore 'infrastructure/monitoring/prometheus/alertmanager.local.yaml' }
-```
-
-The local file is already configured with the in-cluster receiver. The
-test verified Alertmanager listed firing payment alerts with
-`receiver=local-webhook`, and Prometheus recorded webhook handler
-requests in the sample service. `send_resolved: true` is configured; a
-separate resolved notification was not awaited in this run.
+See [Phase 7](#7-alertmanager-integration) for the live delivery test, the
+backend payload schema, retry behavior, duplicate-delivery evidence, and
+the current browser/API links. The earlier `local-webhook` screenshot and
+request counts document the sample-receiver stage only.
 
 ### Controlled failure behavior and alert verification
 
@@ -665,40 +633,39 @@ alert, not a payment-service incident.
 
 ### Local port-forward map
 
-These are the local ports used in the current walkthrough. If a local
-port is already occupied, reuse its existing forward or choose another
-free local port and update the browser/request URL accordingly.
+Start each `kubectl port-forward` command in its own PowerShell or Bash
+terminal and leave that terminal running. Then open the URL or run the
+health/database command in the final column. Reuse an existing forward; if
+the port is occupied by a different process, select another free local port
+and update the URL to match.
 
-| Purpose | Local address/port | Kubernetes target |
-|---|---|---|
-| Direct local Uvicorn debug server | `127.0.0.1:8001` | Host process, not Kubernetes |
-| Payment Service | `localhost:8002` | `demo-app/payment-service:8000` |
-| Prometheus | `localhost:19091` (tested port) | `monitoring/...prometheus:9090` |
-| Alertmanager | `localhost:9093` | `monitoring/...alertmanager:9093` |
-| Grafana | `localhost:13000` (tested port) | `monitoring/...grafana:80` |
-| Loki gateway | `localhost:13100` (query evidence) | `monitoring/loki-gateway:80` |
+<h3 style="color:#1976D2">Local service access · Material Blue 700</h3>
 
-Commands:
+<table>
+<thead><tr><th style="background-color:#1976D2;color:#FFFFFF;">Tool</th><th style="background-color:#1976D2;color:#FFFFFF;">Step 1 · Start in a terminal</th><th style="background-color:#1976D2;color:#FFFFFF;">Step 2 · Open or verify</th></tr></thead>
+<tbody>
+<tr style="background-color:#E8EAF6;"><td>Payment Service<br><span style="color:#3949AB;">Application</span></td><td><code>kubectl port-forward -n demo-app svc/payment-service 8002:8000 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:8002/health">Open health</a> · <a href="http://127.0.0.1:8002/ready">Open readiness</a><br><code>Invoke-WebRequest http://127.0.0.1:8002/health</code></td></tr>
+<tr style="background-color:#E8EAF6;"><td>OpsPilot Backend<br><span style="color:#3949AB;">API</span></td><td><code>kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:18080/docs">Open Swagger UI</a> · <a href="http://127.0.0.1:18080/health/ready">Check readiness</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Prometheus<br><span style="color:#F57C00;">Metrics and rules</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:19091/alerts">Open alerts</a> · <a href="http://127.0.0.1:19091/targets">Open targets</a> · <a href="http://127.0.0.1:19091/query">Open query</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Alertmanager<br><span style="color:#F57C00;">Notification routing</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:9093">Open Alertmanager</a><br><code>Invoke-RestMethod http://127.0.0.1:9093/-/ready</code> · expect <code>OK</code></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Grafana<br><span style="color:#F57C00;">Dashboards and Explore</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Open payment dashboard</a> · <a href="http://127.0.0.1:13000/explore">Open Explore</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Loki gateway<br><span style="color:#F57C00;">Log API</span></td><td><code>kubectl port-forward -n monitoring svc/loki-gateway 13100:80 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:13100/ready">Open Loki readiness</a><br><code>Invoke-RestMethod http://127.0.0.1:13100/ready</code></td></tr>
+<tr style="background-color:#E8F5E9;"><td>PostgreSQL<br><span style="color:#388E3C;">Database</span></td><td><code>kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1</code></td><td>Client: <code>127.0.0.1:5433</code>, database <code>opspilot</code>, role <code>opspilot_app</code>. Interactive shell: <code>kubectl exec -it -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot'</code></td></tr>
+<tr style="background-color:#E8F5E9;"><td>Redis<br><span style="color:#388E3C;">Queue</span></td><td><code>kubectl port-forward -n data svc/redis 16379:6379 --address 127.0.0.1</code></td><td>Client: <code>127.0.0.1:16379</code>. In-cluster check: <code>kubectl exec -n data statefulset/redis -- sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping'</code> · expect <code>PONG</code></td></tr>
+<tr style="background-color:#ECEFF1;"><td>Investigation Worker<br><span style="color:#455A64;">Queue consumer</span></td><td>No port-forward is needed.</td><td><code>kubectl logs -f -n opspilot deployment/opspilot-worker</code> · look for <code>investigation_task_received</code></td></tr>
+</tbody>
+</table>
 
-```powershell
-kubectl port-forward -n demo-app svc/payment-service 8002:8000
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
-kubectl port-forward -n monitoring svc/loki-gateway 13100:80
-```
+The Alertmanager start command is the fourth row. After its terminal says
+`Forwarding from 127.0.0.1:9093 -> 9093`, open
+[http://127.0.0.1:9093](http://127.0.0.1:9093). The live Phase 7 alert
+receiver configuration is version controlled in
+`infrastructure/monitoring/prometheus/alertmanager-opspilot.yaml`.
 
-Open the dashboards and status pages while the relevant port-forward is
-running:
-
-| Page | Local URL |
-|---|---|
-| Payment Service Grafana dashboard | [http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1) |
-| Grafana Explore for Loki | [http://localhost:13000/explore](http://localhost:13000/explore) |
-| Prometheus alerts | [http://localhost:19091/alerts](http://localhost:19091/alerts) |
-| Prometheus targets | [http://localhost:19091/targets](http://localhost:19091/targets) |
-| Prometheus query page | [http://localhost:19091/query](http://localhost:19091/query) |
-| Alertmanager | [http://localhost:9093](http://localhost:9093) |
+For Bash/WSL, the `kubectl port-forward` commands are identical. To verify
+readiness from Bash instead of PowerShell, use `curl -fsS
+http://127.0.0.1:9093/-/ready` for Alertmanager or
+`curl -fsS http://127.0.0.1:18080/health/ready` for the API.
 
 Grafana username: `admin`. In PowerShell, get its local chart password
 with this one-liner:
@@ -1612,22 +1579,183 @@ incidents without AI integration. **Complete.**
 
 # 7. Alertmanager integration
 
--   [ ] Define webhook request schema.
--   [ ] Validate Alertmanager payload.
--   [ ] Normalize labels and annotations.
--   [ ] Calculate stable deduplication key.
--   [ ] Persist incoming alert.
--   [ ] Create or update incident.
--   [ ] Enqueue investigation task.
--   [ ] Return a valid response quickly.
--   [ ] Handle duplicate webhook delivery.
--   [ ] Handle malformed payload.
--   [ ] Handle database/queue failure safely.
--   [ ] Add webhook integration tests.
+-   [x] Define the Alertmanager v4 webhook request schema.
+-   [x] Validate payload status, receiver, timestamps, labels, annotations, and alert batch bounds.
+-   [x] Normalize labels and annotations with allowlists and secret-pattern redaction.
+-   [x] Calculate stable alert fingerprints and incident deduplication keys.
+-   [x] Persist incoming alerts and audit events in PostgreSQL.
+-   [x] Create or update the incident and severity.
+-   [x] Persist and enqueue a deterministic investigation task.
+-   [x] Return HTTP 202 after persistence and bounded queue delivery.
+-   [x] Handle duplicate webhook delivery idempotently.
+-   [x] Handle malformed payload with a generic HTTP 422 response.
+-   [x] Handle database and Redis failure with safe HTTP 503 responses and `Retry-After: 5`.
+-   [x] Add integration tests for valid, duplicate, batched, resolved, malformed, and failure cases.
+-   [x] Route a firing Prometheus payment alert through Alertmanager into the backend in the live kind cluster.
 
-**Acceptance criteria:** A real Alertmanager notification creates one
-durable incident; duplicate delivery does not create duplicate
-incidents.
+**Acceptance criteria:** Met. The Prometheus `PaymentServiceHigh5xxRate`
+alert fired from controlled sample-app behavior, Alertmanager selected the
+`opspilot-webhook` receiver, and the API persisted exactly one matching
+incident, alert, investigation, and two audit records. The worker consumed
+the investigation. Two identical webhook replays reused the incident and
+investigation; no duplicate rows were added.
+
+### Alert-to-incident flow
+
+```mermaid
+flowchart LR
+    Prom[Prometheus alert rule] --> AM[Alertmanager v4 notification]
+    AM --> API[Validate and normalize webhook]
+    API -->|one DB transaction| DB[(PostgreSQL: alert, incident, audit, investigation)]
+    DB -->|HTTP 202 after persist| AM
+    API -->|stable investigation ID, Redis SET NX + RPUSH| Queue[(Redis job queue)]
+    Queue --> Worker[Investigation worker]
+    Retry[Repeated webhook delivery] --> API
+    API -->|same fingerprint and IDs| DB
+
+    classDef observability fill:#FFF3E0,stroke:#F57C00,color:#E65100
+    classDef platform fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef data fill:#E8F5E9,stroke:#388E3C,color:#1B5E20
+    classDef infrastructure fill:#ECEFF1,stroke:#455A64,color:#263238
+    class Prom,AM observability
+    class API,Worker platform
+    class DB,Queue data
+    class Retry infrastructure
+```
+
+### Request, normalization, and retry behavior
+
+`backend/app/alertmanager.py` accepts the Alertmanager v4 envelope fields
+`version`, `status`, `receiver`, `groupKey`, `externalURL`, `groupLabels`,
+`commonLabels`, `commonAnnotations`, and `alerts`. Each alert is validated
+for firing/resolved state, a start time, bounded metadata maps, and optional
+fingerprint/end time/generator URL. A batch contains 1–100 alerts.
+
+Only operational labels (`alertname`, `cluster`, `environment`, `job`,
+`namespace`, `scenario`, `service`, `severity`, and `team`) and annotations
+(`summary`, `description`, and `runbook_url`) are stored. Disallowed
+high-cardinality labels such as `pod` are dropped. Text matching common
+credential forms is redacted before persistence. The alert fingerprint is
+SHA-256-derived from Alertmanager's supplied fingerprint (or normalized
+labels if absent). The incident key groups by alert name, environment,
+namespace, scenario, and service so multiple pod alerts can share one
+incident while preserving separate alert rows.
+
+PostgreSQL commits the alert, incident update/create, audit events, and
+deterministic investigation row before Redis enqueue. A Redis Lua script
+uses `SET NX` plus `RPUSH` atomically with the investigation ID, making a
+retry after a queue outage safe. Database failures return HTTP 503 before
+acknowledgement; Redis failures return HTTP 503 after the durable incident
+is saved, so Alertmanager can retry without creating another incident or
+task. Malformed payloads return HTTP 422 without echoing the raw body.
+
+### Files and live port map
+
+<table>
+<thead><tr><th style="background-color:#1976D2;color:#FFFFFF;">Area</th><th style="background-color:#1976D2;color:#FFFFFF;">Path or local link</th><th style="background-color:#1976D2;color:#FFFFFF;">How to open / verify</th></tr></thead>
+<tbody>
+<tr><td>Webhook implementation</td><td><code>backend/app/alertmanager.py</code></td><td>Schema, normalization, persistence, deduplication, response and retry handling.</td></tr>
+<tr><td>Tracked Alertmanager route</td><td><code>infrastructure/monitoring/prometheus/alertmanager-opspilot.yaml</code></td><td>Version-controlled `opspilot-webhook` receiver for payment-service alerts.</td></tr>
+<tr><td>Integration tests</td><td><code>backend/tests/test_alertmanager.py</code></td><td><code>backend/.venv/Scripts/python.exe -m pytest backend/tests/test_alertmanager.py -q</code></td></tr>
+<tr><td>OpsPilot API and Swagger</td><td><a href="http://127.0.0.1:18080/docs">http://127.0.0.1:18080/docs</a></td><td><code>kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1</code></td></tr>
+<tr><td>Alertmanager</td><td><a href="http://127.0.0.1:9093">http://127.0.0.1:9093</a></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 --address 127.0.0.1</code></td></tr>
+<tr><td>Prometheus alert rule</td><td><a href="http://127.0.0.1:19091/alerts">http://127.0.0.1:19091/alerts</a></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090 --address 127.0.0.1</code></td></tr>
+<tr><td>Payment sample service</td><td><a href="http://127.0.0.1:8002/health">http://127.0.0.1:8002/health</a></td><td><code>kubectl port-forward -n demo-app svc/payment-service 8002:8000 --address 127.0.0.1</code></td></tr>
+</tbody>
+</table>
+
+Reuse the existing port-forward terminals. Start a new forward only when
+that local port is not already listening. The active PostgreSQL forward is
+`127.0.0.1:5433` and remains open for database inspection.
+
+### Rebuild and deploy the webhook backend
+
+Run from the repository root after changing the webhook, API, or worker:
+
+```powershell
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl rollout restart deployment/opspilot-backend deployment/opspilot-worker -n opspilot
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+helm upgrade kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.5.0 --namespace monitoring --reset-values --values infrastructure/monitoring/prometheus/values.yaml --values infrastructure/monitoring/prometheus/alertmanager-opspilot.yaml --wait --timeout 10m
+```
+
+### Live end-to-end verification performed
+
+The live test generated 30 controlled HTTP 500 responses through
+`/demo/fail`. Prometheus evaluated the 5xx ratio at approximately 22.4%,
+and `PaymentServiceHigh5xxRate` transitioned to `firing`. Alertmanager's
+API showed the active alert routed to `opspilot-webhook`. The backend then
+created the payment incident, persisted the alert and investigation, and
+the worker logged `investigation_task_received`.
+
+PowerShell commands used to create and inspect the live alert:
+
+```powershell
+$codes = @(1..30 | ForEach-Object { (Invoke-WebRequest -Uri 'http://127.0.0.1:8002/demo/fail' -SkipHttpErrorCheck -TimeoutSec 5).StatusCode }); "requests=$($codes.Count) controlled_5xx=$(@($codes | Where-Object { $_ -ge 500 }).Count)"
+$query = 'ALERTS{alertname="PaymentServiceHigh5xxRate"}'; $uri = 'http://127.0.0.1:19091/api/v1/query?query=' + [uri]::EscapeDataString($query); (Invoke-RestMethod -Uri $uri).data.result | ConvertTo-Json -Depth 5
+$alerts = Invoke-RestMethod -Uri 'http://127.0.0.1:9093/api/v2/alerts'; $alerts | Where-Object { $_.labels.alertname -eq 'PaymentServiceHigh5xxRate' } | Select-Object -First 1 | ConvertTo-Json -Depth 5
+Invoke-RestMethod -Uri 'http://127.0.0.1:18080/api/v1/incidents?limit=200' | Where-Object { $_.title -eq 'Payment service is returning HTTP 5xx responses' } | ConvertTo-Json -Depth 5
+```
+
+Two identical Alertmanager v4 payload replays were posted to the webhook.
+Both returned `status=accepted`, `deduplicated_alerts=1`,
+`incidents_created=0`, and `investigations_queued=0`, with the same incident
+ID. PostgreSQL reported one matching incident, one alert row with
+`occurrence_count=3` (the real delivery plus two replays), one investigation,
+and two audit events. The worker log showed one investigation job for that
+incident.
+
+For a focused automated verification, run:
+
+```powershell
+backend/.venv/Scripts/ruff.exe check backend
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+```
+
+**Observed results:** All 16 backend tests passed; Ruff reported “All checks
+passed!”. Helm revision 5 deployed with chart `kube-prometheus-stack-94.5.0`;
+the API readiness endpoint returned `ready`, the webhook route appeared in
+OpenAPI, Alertmanager returned `OK` from `/-/ready`, and the worker consumed
+the investigation. The integration-test file covers malformed payloads,
+safe redaction/allowlisting, duplicate delivery, one-incident grouping for
+multiple pod alerts, resolved alerts, database failure, and Redis retry.
+
+#### Phase 7 execution evidence
+
+This visual is rendered from the actual command and live API/database
+outputs. The SVG below is a generated visual report, not a browser or
+desktop screenshot. The following five supplied images are screenshots of
+Prometheus and Alertmanager and are included as supplementary observability
+evidence.
+
+![Alertmanager grouped alert view; the payment-service receiver is not visible in this capture](docs/backend/evidence/phase7/alertmanager-grouped-alerts.png)
+
+Alertmanager groups are visible; this capture does not show the payment-service webhook receiver.
+
+![Prometheus Alerts page showing payment alert rules inactive and failure-scenario alerts firing](docs/backend/evidence/phase7/prometheus-alerts-overview.png)
+
+Payment 5xx, latency, and restart rules are inactive in this capture; failure-scenario alerts are firing.
+
+![Prometheus rule health showing payment-service rules evaluating successfully](docs/backend/evidence/phase7/prometheus-rule-health.png)
+
+The payment-service alert rules report healthy evaluations in Prometheus.
+
+![Prometheus target health showing payment-service and Alertmanager scrape targets up](docs/backend/evidence/phase7/prometheus-target-health.png)
+
+Prometheus reports the payment-service and Alertmanager scrape targets as UP.
+
+![Prometheus query results for ALERTS with alertstate firing](docs/backend/evidence/phase7/prometheus-firing-alerts-query.png)
+
+The query returns firing alert series; the visible results are cluster and failure-scenario alerts.
+
+The screenshots document the monitoring state shown at capture time. To
+evidence Phase 7 live webhook delivery, capture a separate view while the
+payment-service alert is firing and verify its notification appears in
+Alertmanager and the backend incident record.
+
+![Phase 7 Prometheus, Alertmanager, backend persistence, worker, and duplicate-delivery execution evidence](docs/backend/evidence/phase7-alertmanager-webhook-execution.svg)
 
 # 8. Claude integration
 

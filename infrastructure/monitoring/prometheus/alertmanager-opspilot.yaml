@@ -1,0 +1,24 @@
+# Tracked Alertmanager receiver for the OpsPilot API.
+# Apply after values.yaml; alertmanager.local.yaml is a private legacy overlay.
+alertmanager:
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: "null"
+      group_by: [alertname, service, severity]
+      group_wait: 5s
+      group_interval: 30s
+      repeat_interval: 1h
+      routes:
+        - matchers:
+            - service="payment-service"
+          receiver: opspilot-webhook
+    receivers:
+      - name: "null"
+      - name: opspilot-webhook
+        webhook_configs:
+          - url: http://opspilot-backend.opspilot.svc.cluster.local:8080/api/v1/alerts/webhook
+            send_resolved: true
+            max_alerts: 100
+            timeout: 5s

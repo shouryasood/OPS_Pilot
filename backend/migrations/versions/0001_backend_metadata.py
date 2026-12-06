@@ -16,8 +16,7 @@ def upgrade() -> None:
         sa.Column("value", sa.String(length=255), nullable=False),
     )
     op.execute(
-        "INSERT INTO backend_metadata (key, value) "
-        "VALUES ('schema_version', '1')"
+        "INSERT INTO backend_metadata (key, value) VALUES ('schema_version', '1')"
     )
 
 
