@@ -3,7 +3,6 @@
 import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
-from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +17,9 @@ from app.models import Alert, AuditEvent, Base, Incident, Investigation
 
 
 @pytest.fixture
-def alertmanager_client(tmp_path: Path) -> AsyncIterator[tuple[TestClient, async_sessionmaker]]:
+def alertmanager_client(
+    tmp_path: Path,
+) -> AsyncIterator[tuple[TestClient, async_sessionmaker]]:
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'webhook.sqlite'}")
     sessions = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -98,9 +99,7 @@ def test_webhook_persists_incident_and_enqueues_investigation(
         return True
 
     monkeypatch.setattr("app.alertmanager.enqueue_investigation", enqueue)
-    response = client.post(
-        "/api/v1/alerts/webhook", json=payment_alert_payload()
-    )
+    response = client.post("/api/v1/alerts/webhook", json=payment_alert_payload())
     assert response.status_code == 202
     result = response.json()
     assert result["received"] == 1
@@ -109,20 +108,19 @@ def test_webhook_persists_incident_and_enqueues_investigation(
     assert result["deduplicated_alerts"] == 0
     assert len(queued) == 1
 
-    async def read_rows() -> tuple[int, int, int, Incident]:
+    async def read_rows() -> tuple[int, int, int, int, Incident]:
         async with sessions() as session:
             incident = await session.scalar(select(Incident))
             return (
                 await session.scalar(select(func.count()).select_from(Incident)),
                 await session.scalar(select(func.count()).select_from(Alert)),
-                await session.scalar(
-                    select(func.count()).select_from(Investigation)
-                ),
+                await session.scalar(select(func.count()).select_from(Investigation)),
+                await session.scalar(select(func.count()).select_from(AuditEvent)),
                 incident,
             )
 
-    incidents, alerts, investigations, incident = asyncio.run(read_rows())
-    assert incidents == alerts == investigations == 1
+    incidents, alerts, investigations, audit_events, incident = asyncio.run(read_rows())
+    assert (incidents, alerts, investigations, audit_events) == (1, 1, 1, 2)
     assert incident.service == "payment-service"
     assert incident.environment == "local"
     assert incident.severity == "medium"
@@ -157,9 +155,7 @@ def test_duplicate_delivery_reuses_incident_and_investigation(
             return (
                 await session.scalar(select(func.count()).select_from(Incident)),
                 await session.scalar(select(func.count()).select_from(Alert)),
-                await session.scalar(
-                    select(func.count()).select_from(Investigation)
-                ),
+                await session.scalar(select(func.count()).select_from(Investigation)),
                 alert.occurrence_count,
             )
 
@@ -227,7 +223,12 @@ def test_invalid_payload_returns_422(alertmanager_client) -> None:
     client, _ = alertmanager_client
     response = client.post(
         "/api/v1/alerts/webhook",
-        json={"version": "4", "status": "firing", "receiver": "opspilot-api", "alerts": []},
+        json={
+            "version": "4",
+            "status": "firing",
+            "receiver": "opspilot-api",
+            "alerts": [],
+        },
     )
     assert response.status_code == 422
 
@@ -266,9 +267,7 @@ def test_queue_failure_returns_retryable_response_and_retry_queues(
             return (
                 await session.scalar(select(func.count()).select_from(Incident)),
                 alert.occurrence_count,
-                await session.scalar(
-                    select(func.count()).select_from(Investigation)
-                ),
+                await session.scalar(select(func.count()).select_from(Investigation)),
             )
 
     assert asyncio.run(counts()) == (1, 2, 1)
@@ -284,9 +283,7 @@ def test_database_failure_returns_retryable_response(
         yield  # pragma: no cover - makes this an async generator dependency
 
     app.dependency_overrides[get_session] = broken_session
-    response = client.post(
-        "/api/v1/alerts/webhook", json=payment_alert_payload()
-    )
+    response = client.post("/api/v1/alerts/webhook", json=payment_alert_payload())
     assert response.status_code == 503
     assert response.headers["retry-after"] == "5"
     assert "database unavailable" not in response.text

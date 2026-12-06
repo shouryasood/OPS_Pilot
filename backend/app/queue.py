@@ -30,9 +30,7 @@ async def enqueue_probe() -> str:
     return job_id
 
 
-async def enqueue_investigation(
-    investigation_id: str, incident_id: str
-) -> bool:
+async def enqueue_investigation(investigation_id: str, incident_id: str) -> bool:
     """Atomically enqueue one investigation job per stable investigation ID."""
     job = json.dumps(
         {

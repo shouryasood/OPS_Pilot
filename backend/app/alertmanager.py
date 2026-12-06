@@ -62,7 +62,9 @@ class AlertmanagerAlert(BaseModel):
     starts_at: datetime = Field(alias="startsAt")
     ends_at: datetime | None = Field(default=None, alias="endsAt")
     fingerprint: str | None = Field(default=None, min_length=1, max_length=255)
-    generator_url: str | None = Field(default=None, alias="generatorURL", max_length=2048)
+    generator_url: str | None = Field(
+        default=None, alias="generatorURL", max_length=2048
+    )
 
     @field_validator("starts_at", "ends_at")
     @classmethod
@@ -78,7 +80,9 @@ class AlertmanagerAlert(BaseModel):
     def validate_string_map(cls, value: dict[str, str]) -> dict[str, str]:
         for key, item in value.items():
             if len(key) > 128 or not LABEL_KEY.fullmatch(key):
-                raise ValueError("label and annotation keys must be valid and <=128 chars")
+                raise ValueError(
+                    "label and annotation keys must be valid and <=128 chars"
+                )
             if len(item) > 4096:
                 raise ValueError("label and annotation values must be <=4096 chars")
         return value
@@ -127,7 +131,9 @@ def normalize_metadata(
 
 
 def stable_fingerprint(alert: AlertmanagerAlert, labels: dict[str, str]) -> str:
-    source = alert.fingerprint or json.dumps(labels, sort_keys=True, separators=(",", ":"))
+    source = alert.fingerprint or json.dumps(
+        labels, sort_keys=True, separators=(",", ":")
+    )
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
     return f"am:{digest}"
 
@@ -161,7 +167,9 @@ def _severity(labels: dict[str, str]) -> str:
 
 
 def _title(labels: dict[str, str], annotations: dict[str, str]) -> str:
-    title = annotations.get("summary") or labels.get("alertname") or "Alertmanager alert"
+    title = (
+        annotations.get("summary") or labels.get("alertname") or "Alertmanager alert"
+    )
     return title[:300]
 
 
@@ -201,7 +209,9 @@ async def receive_alertmanager_webhook(
                 fingerprint = stable_fingerprint(incoming, labels)
                 dedup_key = incident_dedup_key(labels, fingerprint)
                 firing_status = incoming.status or payload.status
-                service = labels.get("service") or labels.get("job") or "unknown-service"
+                service = (
+                    labels.get("service") or labels.get("job") or "unknown-service"
+                )
                 environment = labels.get("environment") or get_settings().environment
                 severity = _severity(labels)
 
@@ -221,9 +231,7 @@ async def receive_alertmanager_webhook(
                         "alertmanager_status": firing_status,
                         "starts_at": incoming.starts_at.isoformat(),
                         "ends_at": (
-                            incoming.ends_at.isoformat()
-                            if incoming.ends_at
-                            else ""
+                            incoming.ends_at.isoformat() if incoming.ends_at else ""
                         ),
                     }
                     incident = await session.get(Incident, alert_record.incident_id)
@@ -250,9 +258,8 @@ async def receive_alertmanager_webhook(
                                 details={"source": "alertmanager"},
                             )
                         )
-                    elif (
-                        SEVERITY_ORDER[severity]
-                        > SEVERITY_ORDER.get(incident.severity, 0)
+                    elif SEVERITY_ORDER[severity] > SEVERITY_ORDER.get(
+                        incident.severity, 0
                     ):
                         incident.severity = severity
 
@@ -265,9 +272,7 @@ async def receive_alertmanager_webhook(
                             "alertmanager_status": firing_status,
                             "starts_at": incoming.starts_at.isoformat(),
                             "ends_at": (
-                                incoming.ends_at.isoformat()
-                                if incoming.ends_at
-                                else ""
+                                incoming.ends_at.isoformat() if incoming.ends_at else ""
                             ),
                         },
                         first_received_at=now,
@@ -334,7 +339,10 @@ async def receive_alertmanager_webhook(
             )
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Alert was persisted but its investigation could not be queued; retry the notification",
+                detail=(
+                    "Alert was persisted but its investigation could not be queued; "
+                    "retry the notification"
+                ),
                 headers={"Retry-After": "5"},
             ) from exc
         if was_enqueued:
