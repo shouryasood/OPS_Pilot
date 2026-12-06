@@ -1,13 +1,22 @@
-Phase 0 — Open the repo and check your starting point
+# OPS_Pilot setup phases
 
-Set-Location "C:\Users\shour\OneDrive\Desktop\New folder\OPS_Pilot"
+These commands remain useful for a fresh setup. The current owner-reported
+checkpoint is later in the project: the local kind cluster and payment
+service work, Prometheus scrapes the app, and Loki/Alloy are installed.
+Continue with Phase 4 in `TODO.md`; structured application logs and alert
+verification are the current work. Detailed progress and screenshot
+evidence are also recorded in `TODO.md`.
+
+## Phase 0 — Open the repo and check your starting point
+
+Set-Location "D:\Study\New folder\OPS_Pilot"
 git status --short --branch
 git remote -v
 git branch --show-current
 
 
 
-Phase 1 — Install the local development tools
+## Phase 1 — Install the local development tools
 
 wsl --status
 wsl --update
@@ -31,7 +40,7 @@ gh auth status
 
 
 
-Phase 2 — Create the folder structure, cluster, and namespaces
+## Phase 2 — Create the folder structure, cluster, and namespaces
 
 $dirs = @(
   "sample-app/app", "sample-app/k8s",

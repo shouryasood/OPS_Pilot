@@ -1597,17 +1597,37 @@ Then, in another terminal:
 Invoke-RestMethod http://localhost:8000/health; Invoke-RestMethod http://localhost:8000/ready; Invoke-RestMethod -Method Post -Uri http://localhost:8000/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}'
 ```
 
-### Current milestone: observability
+### Current milestone: observability (in progress)
 
-1. Install Prometheus and Alertmanager into `monitoring` with pinned Helm
-   chart versions; verify their pods are ready.
-2. Configure Prometheus to scrape the payment service's `/metrics`
-   endpoint using a `ServiceMonitor` or the chart's supported scrape
-   configuration; verify the target is healthy.
-3. Install Loki and Alloy; verify payment-service logs can be queried in
-   Loki.
-4. Configure Grafana data sources for Prometheus and Loki and add a basic
-   payment-service dashboard.
+The project owner reports that kube-prometheus-stack, Loki, and Alloy
+have been installed and the payment-service scrape target is healthy.
+The supplied Prometheus screenshots show request metric samples and
+three payment-service alert rules loaded. Those alert rules currently
+show `UNKNOWN`, so their evaluation errors still need investigation.
+Some kind control-plane scrape targets also show `DOWN`; check whether
+those endpoints are unavailable by design in this local cluster.
+
+Continue in this order:
+
+1. Add JSON request logging to `sample-app/app/main.py`, including a
+   request ID, method, path, status code, and duration. Do not log
+   payment bodies or credentials.
+2. Rebuild and reload `opspilot/payment-service:0.1.0`, then restart the
+   Deployment and verify the new pod logs contain JSON.
+3. Query `{namespace="demo-app", container="payment-service"} | json`
+   in Grafana Explore with Loki selected. Confirm the fields are parsed.
+4. Investigate the `UNKNOWN` Prometheus alert rules, configure and test
+   an Alertmanager webhook receiver, and document alert labels and
+   annotations.
+5. Configure both Grafana data sources, build the payment-service
+   dashboard, export its JSON under
+   `infrastructure/monitoring/grafana/dashboards/`, and verify it can be
+   provisioned again from the repository.
+
+The Prometheus screenshots and detailed commands are recorded in
+`TODO.md` under Sections 4.1–4.3. Keep those acceptance criteria open
+until log queries, alert firing/delivery, and dashboard recreation are
+verified.
 5. Generate traffic, confirm corresponding metrics and logs arrive, and
    fire a test alert through Alertmanager.
 

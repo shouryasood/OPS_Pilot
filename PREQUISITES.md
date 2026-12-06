@@ -2,7 +2,7 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> This repo currently contains project docs and starter folders; application code and cluster manifests still need to be implemented. Run deploy commands only after their referenced files exist.
+> Current project status (owner-reported): the payment-service app and Kubernetes manifests exist; the kind cluster and namespaces are running; Prometheus scrapes payment-service metrics; Loki and Alloy are installed. Continue with the observability checklist in `TODO.md`. Structured JSON request logging, querying application logs in Loki, and validating alert rules/webhook delivery are still in progress.
 
 ## Machine requirements
 
@@ -25,7 +25,7 @@ Docker Desktop currently requires WSL 2.1.5 or later and at least 8 GB RAM on Wi
 | Helm | Install Prometheus, Grafana, Alertmanager, Loki, and Alloy |
 | Python 3.12+ | FastAPI payment sample |
 
-The last workstation check found Git, Python 3.14, and kubectl. Docker, kind, and Helm were missing. Python 3.14 satisfies the README’s >=3.12 requirement; use Python 3.12 if a chosen dependency does not support 3.14.
+Tool availability depends on the workstation and may change. Run the verification commands below in the same Windows/WSL environment that you use for the project; do not rely on an old tool inventory. Python 3.14 satisfies the README’s >=3.12 requirement; use Python 3.12 if a chosen dependency does not support 3.14.
 
 ## Install on Windows
 

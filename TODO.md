@@ -229,34 +229,177 @@ health checks and exposes application metrics.
 
 ## 4.1 Prometheus and Alertmanager
 
--   [ ] Pin kube-prometheus-stack chart version.
--   [ ] Add Helm repository.
--   [ ] Create local Helm values file.
--   [ ] Install kube-prometheus-stack.
--   [ ] Verify Prometheus pod readiness.
--   [ ] Verify Alertmanager pod readiness.
--   [ ] Verify Grafana pod readiness.
--   [ ] Configure payment-service scraping.
--   [ ] Verify application metrics appear in Prometheus.
--   [ ] Create HTTP 5xx alert rule.
--   [ ] Create high-latency alert rule.
--   [ ] Create pod restart alert rule.
+-   [x] Pin kube-prometheus-stack chart version.
+-   [x] Add Helm repository.
+-   [x] Create local Helm values file.
+-   [x] Install kube-prometheus-stack.
+-   [x] Verify Prometheus pod readiness.
+-   [x] Verify Alertmanager pod readiness.
+-   [x] Verify Grafana pod readiness.
+-   [x] Configure payment-service scraping.
+-   [x] Verify application metrics appear in Prometheus.
+-   [~] Define HTTP 5xx alert rule; troubleshoot its `UNKNOWN` evaluation.
+-   [~] Define high-latency alert rule; troubleshoot its `UNKNOWN` evaluation.
+-   [~] Define pod restart alert rule; troubleshoot its `UNKNOWN` evaluation.
 -   [ ] Configure Alertmanager receiver.
 -   [ ] Test webhook delivery.
 -   [ ] Document alert labels and annotations.
 
+### Progress notes and commands
+
+The project owner reports that the stack is installed and its main pods
+are ready. The supplied Prometheus screenshots show the payment-service
+ServiceMonitor target `1 / 1 up`, four `http_requests_total` series, and
+the three payment-service alert rules loaded. The rule group is shown as
+`UNKNOWN (3)`, so rule definition is present but successful evaluation
+has not yet been demonstrated. The screenshots also show several kind
+control-plane scrape targets down; investigate or disable those targets
+for this local cluster rather than treating every red target as an app
+failure.
+
+Commands used to add the chart repositories, install the pinned chart,
+and inspect monitoring workloads:
+
+```powershell
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 92.10.0 --namespace monitoring --create-namespace --values infrastructure/monitoring/prometheus/values.yaml --wait --timeout 10m
+kubectl get pods -n monitoring
+```
+
+Commands used to apply the payment ServiceMonitor and alert rules and
+check application metrics:
+
+```powershell
+kubectl apply -f infrastructure/monitoring/prometheus/payment-service-servicemonitor.yaml
+kubectl apply -f infrastructure/monitoring/prometheus/payment-service-rules.yaml
+kubectl get servicemonitor,prometheusrule -n demo-app
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
+```
+
+In Prometheus, confirm the ServiceMonitor target is `UP`, query
+`http_requests_total`, then open **Alerts** and expand the
+`payment-service` group. For any `UNKNOWN` rule, open the rule details
+and inspect its evaluation error before proceeding. Do not mark alert
+acceptance complete until rules evaluate and the intended alerts have
+been triggered from sample-app behavior.
+
+Screenshot evidence supplied by the project owner:
+
+<p><strong>Payment-service scrape target is UP; some local kind control-plane targets are DOWN.</strong></p>
+<img src="docs/observability/evidence/prometheus-target-health.png" alt="Prometheus target health showing payment-service UP and several kind control-plane targets DOWN" width="900">
+
+<p><strong>Prometheus returns payment-service request metric samples.</strong></p>
+<img src="docs/observability/evidence/prometheus-request-metrics.png" alt="Prometheus query results for http_requests_total from payment-service" width="900">
+
+<p><strong>The three payment-service rule definitions are loaded, but their group reports UNKNOWN.</strong></p>
+<img src="docs/observability/evidence/prometheus-payment-alert-rules.png" alt="Prometheus alert rules showing payment rules UNKNOWN and unrelated built-in local-cluster alerts" width="900">
+
 ## 4.2 Loki and log collection
 
--   [ ] Pin Loki chart version.
--   [ ] Configure local single-binary/monolithic deployment.
--   [ ] Deploy Loki.
--   [ ] Deploy Grafana Alloy.
--   [ ] Configure Kubernetes container log discovery.
--   [ ] Configure log forwarding to Loki.
+-   [x] Pin Loki chart version.
+-   [x] Configure local single-binary/monolithic deployment.
+-   [x] Deploy Loki.
+-   [x] Deploy Grafana Alloy.
+-   [x] Configure Kubernetes container log discovery.
+-   [x] Configure log forwarding to Loki.
 -   [ ] Verify payment-service logs in Loki.
 -   [ ] Add structured log fields.
--   [ ] Configure retention appropriate for local development.
+-   [x] Configure retention appropriate for local development.
 -   [ ] Test Loki unavailability behavior.
+
+### Progress notes and commands
+
+The project owner reports completing the Alloy deployment/configuration
+and running the pod/log inspection command below. The next check is to
+confirm logs are queryable in Loki; Alloy being ready by itself does not
+prove Loki accepted the log stream.
+
+```powershell
+helm repo add grafana-community https://grafana-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+helm upgrade --install loki grafana-community/loki --version 21.6.5 --namespace monitoring --values infrastructure/monitoring/loki/values.yaml --wait --timeout 10m
+helm upgrade --install alloy grafana/alloy --version 1.16.0 --namespace monitoring --values infrastructure/monitoring/alloy/values.yaml --wait --timeout 10m
+kubectl get pods -n monitoring -l app.kubernetes.io/name=alloy
+kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --tail=100
+```
+
+### Next task: add JSON request logging
+
+Edit `sample-app/app/main.py`. Add these imports with the existing
+imports:
+
+```python
+import json
+import logging
+import time
+```
+
+After `app = FastAPI(...)`, add a logger and middleware. This logs only
+request metadata; it deliberately excludes request/response bodies.
+
+```python
+logger = logging.getLogger("payment_service")
+
+
+@app.middleware("http")
+async def log_request(request, call_next):
+    request_id = request.headers.get("x-request-id") or str(uuid4())
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["x-request-id"] = request_id
+        return response
+    finally:
+        logger.info(
+            json.dumps(
+                {
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
+                separators=(",", ":"),
+            )
+        )
+```
+
+Run locally first, then rebuild and redeploy the image:
+
+```powershell
+docker build -t opspilot/payment-service:0.1.0 -f sample-app/dockerfile sample-app
+kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
+kubectl rollout restart deployment/payment-service -n demo-app
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+```
+
+Generate sample requests (keep the app port-forward open on port 8000):
+
+```powershell
+1..20 | ForEach-Object { Invoke-RestMethod -Method Post -Uri http://localhost:8000/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}' | Out-Null; Start-Sleep -Milliseconds 250 }
+```
+
+Check the container output for JSON records and an `x-request-id` response
+header:
+
+```powershell
+$pod = kubectl get pods -n demo-app -l app=payment-service -o jsonpath='{.items[0].metadata.name}'; kubectl logs -n demo-app $pod --since=5m
+Invoke-WebRequest -Uri http://localhost:8000/health | Select-Object -ExpandProperty Headers
+```
+
+In Grafana **Explore**, select Loki and run:
+
+```logql
+{namespace="demo-app", container="payment-service"} | json
+```
+
+Verify the parsed `request_id`, `method`, `path`, `status_code`, and
+`duration_ms` fields. Then mark **Verify payment-service logs in Loki**
+and **Add structured log fields** complete.
 
 ## 4.3 Grafana dashboards
 
@@ -270,6 +413,12 @@ health checks and exposes application metrics.
 -   [ ] Add pod restart panel.
 -   [ ] Export dashboards as JSON.
 -   [ ] Store dashboard JSON in Git.
+
+After structured logs are queryable, configure the Prometheus and Loki
+data sources in Grafana, build the listed panels, and export the dashboard
+JSON to `infrastructure/monitoring/grafana/dashboards/`. Keep this item
+in progress until the exported JSON is checked into Git and can recreate
+the dashboard.
 
 **Acceptance criteria:** Metrics and logs are queryable; alert rules
 fire from real sample-app behavior; dashboards can be recreated from

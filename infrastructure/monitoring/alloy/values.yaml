@@ -42,4 +42,3 @@ alloy:
       }
 controller:
   type: daemonset
-
