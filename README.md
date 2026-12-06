@@ -1597,6 +1597,22 @@ Then, in another terminal:
 Invoke-RestMethod http://localhost:8000/health; Invoke-RestMethod http://localhost:8000/ready; Invoke-RestMethod -Method Post -Uri http://localhost:8000/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}'
 ```
 
+To run the FastAPI app directly on Windows for code debugging, use Uvicorn
+from the repository root; `main.py` defines the ASGI app but does not
+start a server when invoked with `python main.py`:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r sample-app\requirements.txt
+python -m uvicorn app.main:app --app-dir sample-app --host 127.0.0.1 --port 8001 --access-log
+```
+
+Use a separate port (8001) if the Kubernetes port-forward already uses
+8000. This local Uvicorn process is only for debugging; rebuild and
+redeploy the image to test Alloy and Loki, since they collect logs from
+the Kubernetes container.
+
 ### Current milestone: observability (in progress)
 
 The project owner reports that kube-prometheus-stack, Loki, and Alloy

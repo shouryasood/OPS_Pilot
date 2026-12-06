@@ -336,11 +336,32 @@ import logging
 import time
 ```
 
+`main.py` exposes the FastAPI ASGI object as `app`; it does not start an
+HTTP server by itself. Do not run `python sample-app/app/main.py` to
+launch it. For optional local debugging from the repository root, use a
+virtual environment and Uvicorn on port 8001 (leave 8000 available for
+the Kubernetes port-forward):
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r sample-app\requirements.txt
+python -m uvicorn app.main:app --app-dir sample-app --host 127.0.0.1 --port 8001 --access-log
+```
+
+The Uvicorn terminal should display the JSON request log lines after
+requests. This local process does not feed Alloy; verify Loki using the
+container deployment after rebuilding and redeploying below.
+
 After `app = FastAPI(...)`, add a logger and middleware. This logs only
 request metadata; it deliberately excludes request/response bodies.
 
 ```python
 logger = logging.getLogger("payment_service")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+if not logger.handlers:
+    logger.addHandler(logging.StreamHandler())
 
 
 @app.middleware("http")
