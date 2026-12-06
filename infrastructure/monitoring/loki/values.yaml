@@ -19,6 +19,7 @@ loki:
     retention_period: 72h
   compactor:
     retention_enabled: true
+    delete_request_store: filesystem
 
 singleBinary:
   replicas: 1
@@ -52,3 +53,8 @@ bloomBuilder:
   replicas: 0
 bloomGateway:
   replicas: 0
+
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false

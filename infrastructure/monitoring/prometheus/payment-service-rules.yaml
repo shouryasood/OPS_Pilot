@@ -12,7 +12,7 @@ spec:
         - alert: PaymentServiceHigh5xxRate
           expr: |
             (
-              sum(rate(http_requests_total{namespace="demo-app",service="payment-service",status=~"5.."}[5m]))
+              sum(rate(http_requests_total{namespace="demo-app",service="payment-service",status="5xx"}[5m]))
               /
               clamp_min(sum(rate(http_requests_total{namespace="demo-app",service="payment-service"}[5m])), 0.001)
             ) > 0.05
@@ -52,3 +52,4 @@ spec:
             summary: Payment service container restarted
             description: A payment-service container restart was observed in the last ten minutes.
             runbook_url: https://example.invalid/runbooks/payment-service-restarts
+
