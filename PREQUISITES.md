@@ -2,7 +2,7 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> Current project status (verified 2026-12-06): the kind cluster, payment-service deployment, Phase 4 Prometheus/Alertmanager/Grafana/Loki/Alloy stack, and Phase 5 failure scenarios are implemented and exercised. Phase 5 commands and resource bounds are in [scenarios/README.md](scenarios/README.md); Phase 6 backend foundation is next. Keep local credentials out of Git.
+> Current project status (verified 2026-12-06): the kind cluster, payment-service deployment, Phase 4 observability stack, and Phase 5 failure scenarios have been exercised. The Phase 6 backend foundation has been implemented under `backend/`; install/test/container-build steps are documented in [TODO.md](TODO.md#61-fastapi-service) and remain to be verified. Keep local credentials out of Git.
 
 ## Machine requirements
 
@@ -24,6 +24,7 @@ Docker Desktop currently requires WSL 2.1.5 or later and at least 8 GB RAM on Wi
 | kind | Local Kubernetes |
 | Helm | Install Prometheus, Grafana, Alertmanager, Loki, and Alloy |
 | Python 3.12+ | FastAPI payment sample |
+| Python 3.12+ with `venv` and `pip` | Backend development and API tests |
 
 Tool availability depends on the workstation and may change. Run the verification commands below in the same Windows/WSL environment that you use for the project; do not rely on an old tool inventory. Python 3.14 satisfies the README’s >=3.12 requirement; use Python 3.12 if a chosen dependency does not support 3.14.
 
@@ -113,6 +114,26 @@ Use the same Windows or WSL environment that owns the kind-opspilot context. The
 The scenarios are bounded to the failure-scenarios namespace by a ResourceQuota: 10 pods, 500m CPU requests, 384Mi memory requests, 1 CPU limits, and 512Mi memory limits. The local payment-service forward uses 8002, Prometheus uses 19091, and the Loki gateway uses 13100 in the tested setup. These ports may be changed when occupied; use the selected local port consistently in the command and browser URL.
 
 Follow [scenarios/README.md](scenarios/README.md) for the trigger, telemetry query, alert expectation, reset, and post-reset health check for every scenario.
+
+## Backend development environment
+
+The backend project metadata is in `backend/pyproject.toml`. Create an isolated virtual environment and install runtime and development dependencies from the repository root:
+
+~~~powershell
+py -3.12 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\python.exe -m pip install -e ".[dev]" --project backend
+backend\.venv\Scripts\python.exe -m pytest backend\tests
+~~~
+
+~~~bash
+python3.12 -m venv backend/.venv
+backend/.venv/bin/python -m pip install --upgrade pip
+backend/.venv/bin/python -m pip install -e '.[dev]' --project backend
+backend/.venv/bin/python -m pytest backend/tests
+~~~
+
+To run the API locally, set the working directory to `backend` and run `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. The interactive API schema is at `http://127.0.0.1:8080/docs`; liveness and readiness are `/health/live` and `/health/ready`. The local frontend origin defaults to `http://localhost:5173`; configure additional origins with `OPSPILOT_BACKEND_CORS_ORIGINS` as a JSON array. See [TODO.md](TODO.md#61-fastapi-service) for Docker build and full acceptance checks.
 ## Needed in later phases
 
 | Tool / account | Needed when |

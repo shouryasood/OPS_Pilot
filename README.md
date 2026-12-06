@@ -14,8 +14,9 @@ proposes controlled remediation with human approval.**
 
 > Project status: active development. The local kind cluster, sample
 > payment service, Phase 4 observability stack, and Phase 5 failure
-> simulations have been implemented and verified. Phase 6 backend
-> foundation is next. Other capabilities described here remain target
+> simulations have been implemented and verified. The Phase 6 backend
+> foundation is implemented; its environment, test, and container checks
+> remain open. Other capabilities described here remain target
 > design unless explicitly marked as implemented; architecture and
 > acceptance criteria alone do not show that a feature is working.
 ------------------------------------------------------------------------
@@ -1510,7 +1511,22 @@ cardinality.
 
 ## 18. Local setup
 
-The local kind cluster, namespaces, sample payment service, and Phase 4 observability stack have been exercised. Phase 5 failure scenarios are implemented and verified; continue with Phase 6, the backend foundation. See the [Phase 5 scenario runbook](scenarios/README.md) and [TODO.md](TODO.md) for trigger commands, telemetry, alert evidence, and cleanup.
+The local kind cluster, namespaces, sample payment service, and Phase 4 observability stack have been exercised. Phase 5 failure scenarios are implemented and verified. The Phase 6 FastAPI backend foundation is implemented in `backend/`; setup, API checks, and container build instructions are in [TODO.md](TODO.md#61-fastapi-service). See the [failure scenario runbook](scenarios/README.md) for trigger commands, telemetry, alerts, and cleanup.
+
+### Backend foundation
+
+The backend service under `backend/` includes validated environment settings, JSON structured logs, request ID middleware, safe exception responses, liveness and readiness endpoints, OpenAPI metadata, local frontend CORS configuration, API tests, and a non-root Dockerfile. The implementation is present; test and image-build results are pending.
+
+Create and install the isolated environment from the repository root:
+
+~~~powershell
+py -3.12 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\python.exe -m pip install -e ".[dev]" --project backend
+backend\.venv\Scripts\python.exe -m pytest backend\tests
+~~~
+
+Start the API from `backend/` with `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080`. Check `/health/live`, `/health/ready`, and `/docs`. Build the image from the repository root with `docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend`. See [TODO.md](TODO.md#61-fastapi-service) for Bash equivalents and configuration details.
 ### Prerequisites
 
 -   Windows 11 with Docker Desktop and WSL2, or Linux/macOS.

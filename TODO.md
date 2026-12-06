@@ -1167,19 +1167,119 @@ At the aggregate run snapshot, the lab used 8 pods, 610m CPU limits, and 464Mi m
 
 ## 6.1 FastAPI service
 
--   [ ] Create backend `pyproject.toml`.
--   [ ] Create Python virtual environment.
--   [ ] Add FastAPI application entrypoint.
--   [ ] Add configuration validation.
--   [ ] Add structured logging.
--   [ ] Add request ID middleware.
--   [ ] Add exception handling.
--   [ ] Add liveness endpoint.
--   [ ] Add readiness endpoint.
--   [ ] Add OpenAPI metadata.
--   [ ] Add CORS policy for local frontend.
--   [ ] Add API tests.
--   [ ] Add Dockerfile.
+**Status: implementation added; environment setup and verification remain open.** The service foundation is under `backend/`. Do not mark the acceptance criteria complete until the virtual environment installs cleanly, tests pass, and the container builds.
+
+- [x] Create backend `pyproject.toml` with runtime and development dependencies.
+- [ ] Create Python virtual environment and install the project (commands below; not yet verified).
+- [x] Add FastAPI application entrypoint at `backend/app/main.py`.
+- [x] Add validated settings in `backend/app/config.py` using the `OPSPILOT_BACKEND_` environment prefix.
+- [x] Add JSON structured logging in `backend/app/logging_config.py`.
+- [x] Add request ID middleware; echoes a valid `X-Request-ID` or generates one and returns it in the response header.
+- [x] Add safe HTTP, validation, and unhandled exception responses.
+- [x] Add `/health/live` and `/health/ready` endpoints.
+- [x] Add OpenAPI title, summary, description, version, contact, and license metadata.
+- [x] Add a configurable CORS allowlist for the local frontend origin (`http://localhost:5173` by default); wildcard origins are rejected.
+- [x] Add API tests in `backend/tests/test_main.py` for health, request IDs, HTTP errors, CORS, and OpenAPI metadata.
+- [x] Add a Python 3.12 slim Dockerfile that runs as a non-root user.
+
+### Local setup and verification commands
+
+Run from the repository root. The virtual environment is ignored by Git.
+
+~~~powershell
+py -3.12 -m venv backend\.venv
+& backend\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]" --project backend
+python -m pytest backend\tests
+python -m ruff check backend
+~~~
+
+If PowerShell blocks activation, install without activating it:
+
+~~~powershell
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\python.exe -m pip install -e ".[dev]" --project backend
+backend\.venv\Scripts\python.exe -m pytest backend\tests
+~~~
+
+Start the API and check its endpoints from a second terminal:
+
+~~~powershell
+Set-Location backend
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080
+~~~
+
+~~~powershell
+Invoke-RestMethod http://127.0.0.1:8080/health/live
+Invoke-RestMethod http://127.0.0.1:8080/health/ready
+Invoke-WebRequest http://127.0.0.1:8080/openapi.json | Select-Object -ExpandProperty StatusCode
+~~~
+
+Build the local image after tests pass:
+
+~~~powershell
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+~~~
+
+Bash / Git Bash equivalents:
+
+~~~bash
+python3.12 -m venv backend/.venv
+source backend/.venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e '.[dev]' --project backend
+python -m pytest backend/tests
+python -m ruff check backend
+~~~
+
+~~~bash
+cd backend
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080
+~~~
+
+~~~bash
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+~~~
+
+### Configuration
+
+Settings use the `OPSPILOT_BACKEND_` prefix. Defaults are suitable for local development; override them in the environment or a local, untracked `backend/.env` file. `CORS_ORIGINS` is a JSON array when set through the environment.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPSPILOT_BACKEND_APP_NAME` | `OpsPilot API` | OpenAPI service title |
+| `OPSPILOT_BACKEND_ENVIRONMENT` | `local` | Runtime environment label |
+| `OPSPILOT_BACKEND_LOG_LEVEL` | `INFO` | Validated logging level |
+| `OPSPILOT_BACKEND_CORS_ORIGINS` | `http://localhost:5173` | Allowed frontend origins; wildcard is rejected |
+
+Example PowerShell override:
+
+~~~powershell
+$env:OPSPILOT_BACKEND_CORS_ORIGINS='["http://localhost:5173","http://127.0.0.1:5173"]'
+~~~
+
+### Service flow
+
+~~~mermaid
+flowchart LR
+    Browser[Local frontend] -->|allowlisted CORS| API[FastAPI backend]
+    API --> Middleware[Request ID and timing middleware]
+    Middleware --> Routes[Health and API routes]
+    Middleware --> Logs[JSON request logs]
+    Routes --> Errors[Safe exception responses]
+    Config[Validated environment settings] --> API
+    classDef people fill:#E3F2FD,stroke:#1976D2,color:#0D47A1
+    classDef app fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef safety fill:#FFEBEE,stroke:#D32F2F,color:#B71C1C
+    classDef observe fill:#FFF3E0,stroke:#F57C00,color:#E65100
+    class Browser people
+    class API,Routes app
+    class Middleware,Errors safety
+    class Config,Logs observe
+~~~
+
+**Acceptance criteria:** Python environment installation succeeds; tests pass; the two health endpoints and OpenAPI document respond locally; the container image builds and runs as non-root. Record command output and screenshots here after those checks are performed.
 
 ## 6.2 Database and queue
 
