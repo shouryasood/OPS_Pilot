@@ -1,0 +1,54 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: payment-service-alerts
+  namespace: demo-app
+  labels:
+    app: payment-service
+spec:
+  groups:
+    - name: payment-service
+      rules:
+        - alert: PaymentServiceHigh5xxRate
+          expr: |
+            (
+              sum(rate(http_requests_total{namespace="demo-app",service="payment-service",status=~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(http_requests_total{namespace="demo-app",service="payment-service"}[5m])), 0.001)
+            ) > 0.05
+          for: 1m
+          labels:
+            severity: warning
+            service: payment-service
+            team: opspilot
+          annotations:
+            summary: Payment service is returning HTTP 5xx responses
+            description: More than 5% of payment-service requests returned 5xx responses over the last five minutes.
+            runbook_url: https://example.invalid/runbooks/payment-service-5xx
+        - alert: PaymentServiceHighP95Latency
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (rate(http_request_duration_highr_seconds_bucket{namespace="demo-app",service="payment-service"}[5m]))
+            ) > 0.5
+          for: 2m
+          labels:
+            severity: warning
+            service: payment-service
+            team: opspilot
+          annotations:
+            summary: Payment service p95 latency is high
+            description: Payment-service p95 request latency exceeded 500 milliseconds for two minutes.
+            runbook_url: https://example.invalid/runbooks/payment-service-latency
+        - alert: PaymentServiceContainerRestarted
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="demo-app",container="payment-service"}[10m]) > 0
+          for: 0m
+          labels:
+            severity: warning
+            service: payment-service
+            team: opspilot
+          annotations:
+            summary: Payment service container restarted
+            description: A payment-service container restart was observed in the last ten minutes.
+            runbook_url: https://example.invalid/runbooks/payment-service-restarts
