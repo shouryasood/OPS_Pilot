@@ -186,8 +186,8 @@ namespaces exist; no application requires cluster-admin.
 -   [x] Implement `GET /ready`.
 -   [x] Implement `GET /metrics`.
 -   [x] Implement `POST /payments`.
--   [ ] Add request IDs.
--   [ ] Add structured JSON logs.
+-   [x] Add request IDs (local `/health` response header verified; verify from the deployed pod too).
+-   [~] Add structured JSON logs (middleware is implemented and image redeployed; confirm the pod emits JSON).
 -   [x] Add request latency instrumentation.
 -   [x] Add request count and HTTP status metrics.
 -   [ ] Add configurable database dependency.
@@ -310,10 +310,13 @@ Screenshot evidence supplied by the project owner:
 
 ### Progress notes and commands
 
-The project owner reports completing the Alloy deployment/configuration
-and running the pod/log inspection command below. The next check is to
-confirm logs are queryable in Loki; Alloy being ready by itself does not
-prove Loki accepted the log stream.
+The project owner reports completing the Alloy deployment/configuration,
+adding the request logging middleware, and successfully rebuilding,
+loading, and rolling out the payment-service image with the corrected
+uppercase Dockerfile path. The local health response confirms an
+`X-Request-ID`. Next, verify JSON log lines from the Kubernetes pod and
+then query those lines in Loki; the local Uvicorn process does not send
+logs to Alloy.
 
 ```powershell
 helm repo add grafana-community https://grafana-community.github.io/helm-charts
@@ -325,7 +328,7 @@ kubectl get pods -n monitoring -l app.kubernetes.io/name=alloy
 kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --tail=100
 ```
 
-### Next task: add JSON request logging
+### Current checkpoint: verify deployed JSON request logs
 
 Edit `sample-app/app/main.py`. Add these imports with the existing
 imports:
@@ -423,7 +426,9 @@ async def log_request(request, call_next):
         )
 ```
 
-Run locally first, then rebuild and redeploy the image:
+The project owner reports the following image build, load, and rollout
+completed successfully. Keep each command separate so later commands do
+not run after an error:
 
 ```powershell
 docker build -t opspilot/payment-service:0.1.0 -f sample-app/Dockerfile sample-app
@@ -453,6 +458,14 @@ kubectl rollout restart deployment/payment-service -n demo-app
 kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
 ```
 
+Confirm the deployed workload references the intended tag and has a
+ready pod:
+
+```powershell
+kubectl get deployment payment-service -n demo-app -o jsonpath='{.spec.template.spec.containers[0].image}{"`n"}'
+kubectl get pods -n demo-app -l app=payment-service -o wide
+```
+
 Generate sample requests (keep the app port-forward open on port 8000):
 
 ```powershell
@@ -476,6 +489,23 @@ In Grafana **Explore**, select Loki and run:
 Verify the parsed `request_id`, `method`, `path`, `status_code`, and
 `duration_ms` fields. Then mark **Verify payment-service logs in Loki**
 and **Add structured log fields** complete.
+
+If the pod logs show JSON but the Loki query returns nothing, check Alloy
+first and retry the broad namespace query before narrowing to the
+container label:
+
+```powershell
+kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --since=10m --tail=200
+```
+
+```logql
+{namespace="demo-app"}
+```
+
+After log verification, continue with the open Phase 4 items: inspect the
+`UNKNOWN` rule evaluation errors in Prometheus, configure and test the
+Alertmanager webhook receiver, and build/export the Grafana dashboard.
+Do not start Phase 5 until Phase 4 acceptance criteria are satisfied.
 
 ## 4.3 Grafana dashboards
 

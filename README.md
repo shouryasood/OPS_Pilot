@@ -1631,20 +1631,23 @@ those endpoints are unavailable by design in this local cluster.
 
 Continue in this order:
 
-1. Add JSON request logging to `sample-app/app/main.py`, including a
-   request ID, method, path, status code, and duration. Do not log
-   payment bodies or credentials.
-2. Rebuild and reload `opspilot/payment-service:0.1.0`, then restart the
-   Deployment and verify the new pod logs contain JSON.
-3. Query `{namespace="demo-app", container="payment-service"} | json`
+1. Verify the successful image rebuild and rollout by checking the
+   Deployment image and ready pod; then generate requests and inspect the
+   pod logs for JSON fields (`request_id`, `method`, `path`, `status_code`,
+   and `duration_ms`).
+2. Query `{namespace="demo-app", container="payment-service"} | json`
    in Grafana Explore with Loki selected. Confirm the fields are parsed.
-4. Investigate the `UNKNOWN` Prometheus alert rules, configure and test
+3. Investigate the `UNKNOWN` Prometheus alert rules, configure and test
    an Alertmanager webhook receiver, and document alert labels and
    annotations.
-5. Configure both Grafana data sources, build the payment-service
+4. Configure both Grafana data sources, build the payment-service
    dashboard, export its JSON under
    `infrastructure/monitoring/grafana/dashboards/`, and verify it can be
    provisioned again from the repository.
+
+The detailed verification commands and current status are in
+`TODO.md`, Section 4.2. Do not move to Phase 5 until the Phase 4
+acceptance criteria are satisfied.
 
 The Prometheus screenshots and detailed commands are recorded in
 `TODO.md` under Sections 4.1–4.3. Keep those acceptance criteria open
