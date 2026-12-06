@@ -457,7 +457,7 @@ evaluation error.
 ### Payment alert firing verification
 
 Open Prometheus on local port 19091 (use another free local port if
-needed), then visit `http://localhost:19091/alerts` and expand the
+needed), then visit `http://127.0.0.1:19091/alerts` and expand the
 `payment-service` group:
 
 ```powershell
@@ -579,9 +579,10 @@ kubectl get pods -n demo-app -l app=payment-service
 `PaymentServiceHigh5xxRate`; 60 one-second requests triggered
 `PaymentServiceHighP95Latency`; terminating PID 1 increased the container
 restart counter and triggered `PaymentServiceContainerRestarted`. All
-three were observed firing. The payment alert notifications reached
-`local-webhook`. Resolved notifications are enabled with
-`send_resolved: true`; a separate full-resolution delivery was not awaited.
+three were observed firing. During the original Phase 4 check, payment
+notifications reached the sample application's `local-webhook`. Phase 7
+now routes them to the OpsPilot API receiver; the live firing notification
+and resolved-notification configuration are documented in Section 7.
 
 Screenshot evidence supplied by the project owner:
 
@@ -633,40 +634,39 @@ alert, not a payment-service incident.
 
 ### Local port-forward map
 
-These are the local ports used in the current walkthrough. If a local
-port is already occupied, reuse its existing forward or choose another
-free local port and update the browser/request URL accordingly.
+Start each `kubectl port-forward` command in its own PowerShell or Bash
+terminal and leave that terminal running. Then open the URL or run the
+health/database command in the final column. Reuse an existing forward; if
+the port is occupied by a different process, select another free local port
+and update the URL to match.
 
-| Purpose | Local address/port | Kubernetes target |
-|---|---|---|
-| Direct local Uvicorn debug server | `127.0.0.1:8001` | Host process, not Kubernetes |
-| Payment Service | `localhost:8002` | `demo-app/payment-service:8000` |
-| Prometheus | `localhost:19091` (tested port) | `monitoring/...prometheus:9090` |
-| Alertmanager | `localhost:9093` | `monitoring/...alertmanager:9093` |
-| Grafana | `localhost:13000` (tested port) | `monitoring/...grafana:80` |
-| Loki gateway | `localhost:13100` (query evidence) | `monitoring/loki-gateway:80` |
+<h3 style="color:#1976D2">Local service access · Material Blue 700</h3>
 
-Commands:
+<table>
+<thead><tr><th style="background-color:#1976D2;color:#FFFFFF;">Tool</th><th style="background-color:#1976D2;color:#FFFFFF;">Step 1 · Start in a terminal</th><th style="background-color:#1976D2;color:#FFFFFF;">Step 2 · Open or verify</th></tr></thead>
+<tbody>
+<tr style="background-color:#E8EAF6;"><td>Payment Service<br><span style="color:#3949AB;">Application</span></td><td><code>kubectl port-forward -n demo-app svc/payment-service 8002:8000 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:8002/health">Open health</a> · <a href="http://127.0.0.1:8002/ready">Open readiness</a><br><code>Invoke-WebRequest http://127.0.0.1:8002/health</code></td></tr>
+<tr style="background-color:#E8EAF6;"><td>OpsPilot Backend<br><span style="color:#3949AB;">API</span></td><td><code>kubectl port-forward -n opspilot svc/opspilot-backend 18080:8080 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:18080/docs">Open Swagger UI</a> · <a href="http://127.0.0.1:18080/health/ready">Check readiness</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Prometheus<br><span style="color:#F57C00;">Metrics and rules</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:19091/alerts">Open alerts</a> · <a href="http://127.0.0.1:19091/targets">Open targets</a> · <a href="http://127.0.0.1:19091/query">Open query</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Alertmanager<br><span style="color:#F57C00;">Notification routing</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:9093">Open Alertmanager</a><br><code>Invoke-RestMethod http://127.0.0.1:9093/-/ready</code> · expect <code>OK</code></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Grafana<br><span style="color:#F57C00;">Dashboards and Explore</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Open payment dashboard</a> · <a href="http://127.0.0.1:13000/explore">Open Explore</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Loki gateway<br><span style="color:#F57C00;">Log API</span></td><td><code>kubectl port-forward -n monitoring svc/loki-gateway 13100:80 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:13100/ready">Open Loki readiness</a><br><code>Invoke-RestMethod http://127.0.0.1:13100/ready</code></td></tr>
+<tr style="background-color:#E8F5E9;"><td>PostgreSQL<br><span style="color:#388E3C;">Database</span></td><td><code>kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1</code></td><td>Client: <code>127.0.0.1:5433</code>, database <code>opspilot</code>, role <code>opspilot_app</code>. Interactive shell: <code>kubectl exec -it -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot'</code></td></tr>
+<tr style="background-color:#E8F5E9;"><td>Redis<br><span style="color:#388E3C;">Queue</span></td><td><code>kubectl port-forward -n data svc/redis 16379:6379 --address 127.0.0.1</code></td><td>Client: <code>127.0.0.1:16379</code>. In-cluster check: <code>kubectl exec -n data statefulset/redis -- sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping'</code> · expect <code>PONG</code></td></tr>
+<tr style="background-color:#ECEFF1;"><td>Investigation Worker<br><span style="color:#455A64;">Queue consumer</span></td><td>No port-forward is needed.</td><td><code>kubectl logs -f -n opspilot deployment/opspilot-worker</code> · look for <code>investigation_task_received</code></td></tr>
+</tbody>
+</table>
 
-```powershell
-kubectl port-forward -n demo-app svc/payment-service 8002:8000
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
-kubectl port-forward -n monitoring svc/loki-gateway 13100:80
-```
+The Alertmanager start command is the fourth row. After its terminal says
+`Forwarding from 127.0.0.1:9093 -> 9093`, open
+[http://127.0.0.1:9093](http://127.0.0.1:9093). The live Phase 7 alert
+receiver configuration is version controlled in
+`infrastructure/monitoring/prometheus/alertmanager-opspilot.yaml`.
 
-Open the dashboards and status pages while the relevant port-forward is
-running:
-
-| Page | Local URL |
-|---|---|
-| Payment Service Grafana dashboard | [http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1) |
-| Grafana Explore for Loki | [http://localhost:13000/explore](http://localhost:13000/explore) |
-| Prometheus alerts | [http://localhost:19091/alerts](http://localhost:19091/alerts) |
-| Prometheus targets | [http://localhost:19091/targets](http://localhost:19091/targets) |
-| Prometheus query page | [http://localhost:19091/query](http://localhost:19091/query) |
-| Alertmanager | [http://localhost:9093](http://localhost:9093) |
+For Bash/WSL, the `kubectl port-forward` commands are identical. To verify
+readiness from Bash instead of PowerShell, use `curl -fsS
+http://127.0.0.1:9093/-/ready` for Alertmanager or
+`curl -fsS http://127.0.0.1:18080/health/ready` for the API.
 
 Grafana username: `admin`. In PowerShell, get its local chart password
 with this one-liner:
@@ -957,7 +957,7 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
 **Verified:** Grafana `/api/health` returned `database=ok`; its dashboard API returned `Payment Service Overview` with eight panels. Prometheus and Loki datasource health endpoints both returned `OK`. The Loki panel uses `{namespace="demo-app",container="payment-service"} | json`.
 
 Open the running dashboard directly at
-[http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1).
+[http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1](http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1).
 
 <p><strong>Static dashboard data preview from the tracked Grafana JSON and live Prometheus/Loki queries; this is not a screenshot of Grafana's browser UI.</strong></p>
 <img src="docs/observability/evidence/grafana-payment-dashboard.png" alt="Static API-backed preview of the eight-panel payment-service dashboard and structured Loki logs" width="900">
@@ -1342,19 +1342,19 @@ commit passwords from Kubernetes Secrets.
 <tr>
 <td>Grafana payment dashboard</td>
 <td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Payment Service Overview</a> · <a href="http://127.0.0.1:13000/explore">Grafana Explore / Loki</a></td>
-<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80</code></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80 --address 127.0.0.1</code></td>
 <td>Use the browser links; Grafana credentials remain in the monitoring Secret.</td>
 </tr>
 <tr>
 <td>Prometheus</td>
 <td><a href="http://127.0.0.1:19091/targets">Targets</a> · <a href="http://127.0.0.1:19091/alerts">Alerts</a> · <a href="http://127.0.0.1:19091/query">Query</a></td>
-<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090</code></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090 --address 127.0.0.1</code></td>
 <td>Use the browser links while the forward is running.</td>
 </tr>
 <tr>
 <td>Alertmanager</td>
 <td><a href="http://127.0.0.1:9093">Alertmanager status</a></td>
-<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093</code></td>
+<td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 --address 127.0.0.1</code></td>
 <td>Use the browser link while the forward is running.</td>
 </tr>
 </tbody>
@@ -2085,19 +2085,22 @@ detection through investigation, approval and verification in the UI.
 
 # Current execution focus
 
-**Failure-scenario work and Section 6.3 incident-domain work are complete.**
-The API, PostgreSQL, Redis queue, domain migration, deduplication, lifecycle
-transitions, and database-backed tests are implemented and verified. Continue
-with Section 7 Alertmanager webhook integration.
+**Sections 4–7 are complete.** The local observability and failure-simulation
+work, backend API, PostgreSQL/Redis queue, incident domain, and Alertmanager
+webhook path are implemented and verified. The Prometheus-generated payment
+5xx alert produced one incident and investigation; repeated webhook delivery
+was deduplicated. Continue with Section 8 Claude integration.
 
 1. [x] Create backend project metadata, virtual environment, and configuration.
 2. [x] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
 3. [x] Add unit/API tests and containerize the backend.
 4. [x] Design and implement the incident domain, persistence, deduplication, and lifecycle.
+5. [x] Connect Alertmanager to the backend, persist/deduplicate alerts, queue investigations, and verify the live Prometheus-to-worker path.
 
-The Phase 6 backend foundation and incident-domain acceptance criteria are
-testable and recorded. The next planned work is Section 7 Alertmanager webhook
-integration; AI integrations and remediation remain later roadmap items.
+The Phase 6 backend and Phase 7 Alertmanager acceptance criteria are complete
+and recorded. The next planned work is Section 8 Claude integration; MCP
+tools, user interface, and human-approved remediation remain later roadmap
+items.
 
 
 

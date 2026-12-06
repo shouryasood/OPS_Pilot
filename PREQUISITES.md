@@ -2,7 +2,7 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> Current project status (verified 2026-12-06): the kind cluster, payment-service, observability stack, failure scenarios, backend API, PostgreSQL, Redis, queue worker, and 6.3 incident domain have been exercised. Nine backend tests and Ruff passed; Alembic revision 0002 was applied to local PostgreSQL; API readiness, incident persistence/retrieval/state transition, alert fingerprint deduplication, worker restart, and PostgreSQL PVC persistence checks passed. See [TODO.md](TODO.md#62-database-and-queue) and [TODO.md](TODO.md#63-incident-domain) for commands. Keep local credentials out of Git.
+> Current project status (verified 2026-12-06): the kind cluster, payment-service, observability stack, failure scenarios, backend API, PostgreSQL, Redis, queue worker, 6.3 incident domain, and Phase 7 Alertmanager integration have been exercised. All 16 backend tests and Ruff passed. A Prometheus-generated payment alert reached the in-cluster webhook, produced one matching incident and investigation, and was replayed twice without duplicate records. Alembic revision 0002, API readiness, incident lifecycle, worker restart, and PostgreSQL PVC persistence checks passed. See [TODO.md](TODO.md#62-database-and-queue), [TODO.md](TODO.md#63-incident-domain), and [TODO.md](TODO.md#7-alertmanager-integration) for commands and results. Keep local credentials out of Git.
 
 ## Machine requirements
 
@@ -111,7 +111,7 @@ cd "/mnt/[YOUR_PATH]/OPS_Pilot"
 
 Use the same Windows or WSL environment that owns the kind-opspilot context. The scenario scripts require kubectl and the local kind cluster; Docker must be running for image rebuilds, but no external registry is needed for Phase 5. Bash examples require Git Bash or WSL with curl installed.
 
-The scenarios are bounded to the failure-scenarios namespace by a ResourceQuota: 10 pods, 500m CPU requests, 384Mi memory requests, 1 CPU limits, and 512Mi memory limits. The local payment-service forward uses 8002, Prometheus uses 19091, and the Loki gateway uses 13100 in the tested setup. These ports may be changed when occupied; use the selected local port consistently in the command and browser URL.
+The scenarios are bounded to the failure-scenarios namespace by a ResourceQuota: 10 pods, 500m CPU requests, 384Mi memory requests, 1 CPU limits, and 512Mi memory limits. The tested local service ports are payment-service `8002`, OpsPilot API `18080`, PostgreSQL `5433`, Redis `16379`, Prometheus `19091`, Alertmanager `9093`, Grafana `13000`, and Loki gateway `13100`. See the [stepwise port-forward table](TODO.md#local-port-forward-map) for each `kubectl port-forward` command, browser URL, and health/database check. These ports can change when occupied; use the selected local port consistently in the command and URL.
 
 Follow [scenarios/README.md](scenarios/README.md) for the trigger, telemetry query, alert expectation, reset, and post-reset health check for every scenario.
 

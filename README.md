@@ -13,12 +13,14 @@ deployment history, produces evidence-backed root-cause hypotheses, and
 proposes controlled remediation with human approval.**
 
 > Project status: active development. The local kind cluster, sample
-> payment service, Phase 4 observability stack, and Phase 5 failure
-> simulations have been implemented and verified. The Phase 6 backend
-> foundation is implemented; its environment, test, and container checks
-> remain open. Other capabilities described here remain target
-> design unless explicitly marked as implemented; architecture and
-> acceptance criteria alone do not show that a feature is working.
+> payment service, Phase 4 observability stack, Phase 5 failure
+> simulations, Phase 6 backend/domain foundation, and Phase 7 Alertmanager
+> integration have been implemented and verified. A Prometheus-generated
+> payment alert created a durable incident and investigation, and repeated
+> webhook delivery was deduplicated. All 16 backend tests and Ruff passed.
+> Other capabilities described here remain target design unless explicitly
+> marked as implemented; architecture and acceptance criteria alone do not
+> show that a feature is working.
 ------------------------------------------------------------------------
 
 ## Table of contents
@@ -1511,11 +1513,11 @@ cardinality.
 
 ## 18. Local setup
 
-The local kind cluster, namespaces, sample payment service, Phase 4 observability stack, and Phase 5 failure scenarios have been exercised. The Phase 6 backend API, PostgreSQL/Redis foundation, and incident domain are implemented in `backend/`. Setup, migrations, API checks, and container build instructions are in [TODO.md](TODO.md#61-fastapi-service), [TODO.md](TODO.md#62-database-and-queue), and [TODO.md](TODO.md#63-incident-domain). See the [failure scenario runbook](scenarios/README.md) for trigger commands, telemetry, alerts, and cleanup.
+The local kind cluster, namespaces, sample payment service, Phase 4 observability stack, Phase 5 failure scenarios, Phase 6 backend/domain, and Phase 7 Alertmanager intake have been exercised. A controlled Prometheus 5xx alert reached the OpsPilot webhook, created one durable incident and investigation, and was consumed by the worker. Duplicate webhook retries reused the same records. See [TODO.md](TODO.md#7-alertmanager-integration) for end-to-end commands, tests, URLs, and execution evidence. Setup and migrations are in [TODO.md](TODO.md#61-fastapi-service), [TODO.md](TODO.md#62-database-and-queue), and [TODO.md](TODO.md#63-incident-domain). See the [failure scenario runbook](scenarios/README.md) for trigger commands, telemetry, alerts, and cleanup.
 
 ### Backend foundation
 
-The backend service under `backend/` includes validated settings, JSON structured logs, request IDs, safe exception responses, database-aware readiness, OpenAPI metadata, local frontend CORS, SQLAlchemy domain models, Alembic migrations, and a non-root Dockerfile. Python 3.12 setup, nine backend tests, Ruff, and the local image build passed. PostgreSQL, Redis, API, and queue worker are deployed in the local kind cluster; restart/PVC persistence, migration, incident persistence, lifecycle transitions, and alert deduplication checks passed.
+The backend service under `backend/` includes validated settings, JSON structured logs, request IDs, safe exception responses, database-aware readiness, OpenAPI metadata, local frontend CORS, SQLAlchemy domain models, Alembic migrations, and a non-root Dockerfile. Python 3.12 setup, 16 backend tests, Ruff, and the local image build passed. PostgreSQL, Redis, API, and queue worker are deployed in the local kind cluster; restart/PVC persistence, migration, incident persistence, lifecycle transitions, alert deduplication, and Alertmanager integration checks passed.
 
 Create and install the isolated environment from the repository root:
 
@@ -1642,15 +1644,16 @@ separately so a failed command does not allow later deployment commands
 to continue accidentally. The raw and pretty-printed health screenshots
 are embedded in `TODO.md` under Section 4.2.
 
-### Current milestone: Phase 4 observability complete
+### Completed milestone: Phase 4 observability
 
 Phase 4 was built and exercised against the local `kind-opspilot` cluster:
 
 - Prometheus scrapes the payment service and evaluates its alert rules.
 - Controlled `/demo/fail` and `/demo/slow` traffic fired the 5xx and p95
   latency alerts; terminating the container process fired the restart alert.
-- Alertmanager routed payment alerts to the in-cluster sample receiver;
-  webhook requests were recorded by the app.
+- Alertmanager routes payment alerts to the OpsPilot webhook at
+  `/api/v1/alerts/webhook`. The live Prometheus 5xx rule reached the backend,
+  created one incident, and queued an investigation.
 - Loki and Alloy returned structured payment request logs. Loki was
   stopped and restored; the app stayed healthy, Alloy retried, and logs
   were queryable after recovery.
@@ -1667,7 +1670,7 @@ The supplied baseline screenshot showed some kind control-plane scrape
 targets down while the payment-service target was up. These local cluster
 signals are separate from the verified payment-service alerts.
 
-### Current milestone: Phase 5 failure simulations complete
+### Completed milestone: Phase 5 failure simulations
 
 All eight scenarios were exercised in the local kind cluster. Seven bounded Prometheus scenario alerts fired; controlled payment traffic fired the 5xx and p95 alerts; Loki returned structured database-timeout events. ResourceQuota limits contained the workloads in failure-scenarios, and cleanup preserved demo-app and monitoring.
 
@@ -1695,16 +1698,45 @@ The following screenshots were captured from the running Prometheus and Loki que
 ![Loki response with structured database-timeout events](docs/scenarios/evidence/phase5-loki-database-timeout.png)
 
 The Phase 5 lab is isolated by namespace and ResourceQuota. Its cleanup removes failure-scenarios only and leaves the payment-service and observability stack available.
+
+### Completed milestone: Phase 7 Alertmanager integration
+
+The tracked Alertmanager receiver sends payment-service notifications to
+`POST /api/v1/alerts/webhook` on the OpsPilot backend. A controlled
+Prometheus `PaymentServiceHigh5xxRate` alert fired after 30 `/demo/fail`
+requests, reached the `opspilot-webhook` receiver, and created one durable
+incident, alert, investigation, and audit trail. The worker consumed the
+investigation; two identical webhook replays reused the same incident and
+task. All 16 backend tests and Ruff passed.
+
+The step-by-step [Alertmanager access command and URL](TODO.md#local-port-forward-map)
+are in TODO.md. The live results and generated execution evidence are in
+[TODO.md Phase 7](TODO.md#7-alertmanager-integration).
+
+![Phase 7 Prometheus to Alertmanager to OpsPilot live execution evidence](docs/backend/evidence/phase7-alertmanager-webhook-execution.svg)
+
 #### Local port-forward map
 
-| Purpose | Local port | Kubernetes target |
-|---|---:|---|
-| Direct local Uvicorn debugging | 8001 | Host process |
-| Payment Service | 8002 | `demo-app` Service port 8000 |
-| Prometheus | 19091 (tested) | `monitoring` Service port 9090 |
-| Alertmanager | 9093 | `monitoring` Service port 9093 |
-| Grafana | 13000 (tested) | `monitoring` Service port 80 |
-| Loki gateway | 13100 (query evidence) | `monitoring` Service port 80 |
+<h4 style="color:#1976D2">Local entrypoints · Material Blue 700</h4>
+
+<table>
+<thead><tr><th style="background-color:#1976D2;color:#FFFFFF;">Purpose</th><th style="background-color:#1976D2;color:#FFFFFF;">Local port</th><th style="background-color:#1976D2;color:#FFFFFF;">Kubernetes target</th><th style="background-color:#1976D2;color:#FFFFFF;">Open or verify</th></tr></thead>
+<tbody>
+<tr style="background-color:#E8EAF6;"><td>Payment Service</td><td>8002</td><td><code>demo-app/payment-service:8000</code></td><td><a href="http://127.0.0.1:8002/health">Health</a></td></tr>
+<tr style="background-color:#E8EAF6;"><td>OpsPilot API</td><td>18080</td><td><code>opspilot/opspilot-backend:8080</code></td><td><a href="http://127.0.0.1:18080/docs">Swagger UI</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Prometheus</td><td>19091</td><td><code>monitoring/...prometheus:9090</code></td><td><a href="http://127.0.0.1:19091/alerts">Alerts</a> · <a href="http://127.0.0.1:19091/targets">Targets</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Alertmanager</td><td>9093</td><td><code>monitoring/...alertmanager:9093</code></td><td><a href="http://127.0.0.1:9093">Open Alertmanager</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Grafana</td><td>13000</td><td><code>monitoring/...grafana:80</code></td><td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Dashboard</a> · <a href="http://127.0.0.1:13000/explore">Explore</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Loki gateway</td><td>13100</td><td><code>monitoring/loki-gateway:80</code></td><td><a href="http://127.0.0.1:13100/ready">Readiness</a></td></tr>
+<tr style="background-color:#E8F5E9;"><td>PostgreSQL</td><td>5433</td><td><code>data/postgresql:5432</code></td><td>Database client · <code>opspilot</code></td></tr>
+<tr style="background-color:#E8F5E9;"><td>Redis</td><td>16379</td><td><code>data/redis:6379</code></td><td>Redis client · authentication required</td></tr>
+</tbody>
+</table>
+
+Start the `kubectl port-forward` command for each tool in its own terminal,
+then open the URL above. Exact start and verify commands are in the
+[step-by-step access table](TODO.md#local-port-forward-map). Reuse existing
+forward terminals instead of starting duplicates.
 
 #### Open the local observability pages
 
@@ -1713,12 +1745,13 @@ Section 4.1, are running:
 
 | Page | Link |
 |---|---|
-| Payment Service dashboard | [Open Grafana dashboard](http://localhost:13000/d/payment-service-overview/payment-service-overview?orgId=1) |
-| Grafana Explore | [Open Explore](http://localhost:13000/explore) |
-| Prometheus alerts | [Open alerts](http://localhost:19091/alerts) |
-| Prometheus targets | [Open targets](http://localhost:19091/targets) |
-| Prometheus query page | [Open query](http://localhost:19091/query) |
-| Alertmanager | [Open Alertmanager](http://localhost:9093) |
+| OpsPilot API Swagger | [Open API docs](http://127.0.0.1:18080/docs) |
+| Payment Service dashboard | [Open Grafana dashboard](http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1) |
+| Grafana Explore | [Open Explore](http://127.0.0.1:13000/explore) |
+| Prometheus alerts | [Open alerts](http://127.0.0.1:19091/alerts) |
+| Prometheus targets | [Open targets](http://127.0.0.1:19091/targets) |
+| Prometheus query page | [Open query](http://127.0.0.1:19091/query) |
+| Alertmanager | [Open Alertmanager](http://127.0.0.1:9093) |
 
 Grafana uses username `admin`. Retrieve its local chart password with
 `kubectl get secret -n monitoring kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | %{ [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }` in PowerShell, or
@@ -1731,10 +1764,13 @@ that is already running; if a local port is occupied, select a free port
 and use that port in the browser or request URL.
 
 Phase 4 evidence screenshots and reproduction commands are recorded in
-`TODO.md` under Sections 4.1–4.3. The local test receiver is not a
-production alert destination.
+`TODO.md` under Sections 4.1–4.3. The current local Alertmanager receiver is
+the in-cluster OpsPilot backend; use the Alertmanager link above while its
+port-forward is running.
 
-Phase 4 and Phase 5 acceptance evidence, chart versions, values files, and reproduction commands are recorded in TODO.md and the corresponding runbooks. Continue with Section 7, Alertmanager webhook integration, after reviewing the completed Phase 6 backend notes.
+Phase 4–7 acceptance evidence, chart versions, values files, reproduction
+commands, and service links are recorded in TODO.md and the corresponding
+runbooks. The next planned milestone is Section 8, Claude integration.
 
 Deployments and `make` targets should be documented as they become
 implemented. Do not assume a command works merely because it appears in

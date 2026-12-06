@@ -2,19 +2,25 @@
 
 The `payment-service-alerts` PrometheusRule is in the `demo-app` namespace. Every rule has these static labels:
 
-| Label | Value | Purpose |
-|---|---|---|
-| `severity` | `warning` | Alert urgency |
-| `service` | `payment-service` | Alertmanager routing and service ownership |
-| `team` | `opspilot` | Team ownership |
+<table>
+<thead><tr><th style="background-color:#F57C00;color:#FFFFFF;">Label</th><th style="background-color:#F57C00;color:#FFFFFF;">Value</th><th style="background-color:#F57C00;color:#FFFFFF;">Purpose</th></tr></thead>
+<tbody>
+<tr style="background-color:#FFF3E0;"><td><code>severity</code></td><td><code>warning</code></td><td>Alert urgency</td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>service</code></td><td><code>payment-service</code></td><td>Alertmanager routing and service ownership</td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>team</code></td><td><code>opspilot</code></td><td>Team ownership</td></tr>
+</tbody>
+</table>
 
 Prometheus adds the `alertname` label when it evaluates each rule. The restart alert also retains its source `namespace`, `pod`, and `container` labels.
 
-| Alert | Condition | `for` | `summary` | `description` | `runbook_url` |
-|---|---|---:|---|---|---|
-| `PaymentServiceHigh5xxRate` | 5xx request rate exceeds 5% of total request rate over five minutes | 1 minute | Payment service is returning HTTP 5xx responses | More than 5% of payment-service requests returned 5xx responses over the last five minutes. | `https://example.invalid/runbooks/payment-service-5xx` |
-| `PaymentServiceHighP95Latency` | p95 latency exceeds 0.5 seconds over five minutes | 2 minutes | Payment service p95 latency is high | Payment-service p95 request latency exceeded 500 milliseconds for two minutes. | `https://example.invalid/runbooks/payment-service-latency` |
-| `PaymentServiceContainerRestarted` | Restart counter increases within ten minutes | 0 minutes | Payment service container restarted | A payment-service container restart was observed in the last ten minutes. | `https://example.invalid/runbooks/payment-service-restarts` |
+<table>
+<thead><tr><th style="background-color:#F57C00;color:#FFFFFF;">Alert</th><th style="background-color:#F57C00;color:#FFFFFF;">Condition</th><th style="background-color:#F57C00;color:#FFFFFF;">For</th><th style="background-color:#F57C00;color:#FFFFFF;">Summary</th><th style="background-color:#F57C00;color:#FFFFFF;">Description</th><th style="background-color:#F57C00;color:#FFFFFF;">Runbook URL</th></tr></thead>
+<tbody>
+<tr style="background-color:#FFF3E0;"><td><code>PaymentServiceHigh5xxRate</code></td><td>5xx request rate exceeds 5% of total request rate over five minutes</td><td>1 minute</td><td>Payment service is returning HTTP 5xx responses</td><td>More than 5% of payment-service requests returned 5xx responses over the last five minutes.</td><td><code>https://example.invalid/runbooks/payment-service-5xx</code></td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>PaymentServiceHighP95Latency</code></td><td>p95 latency exceeds 0.5 seconds over five minutes</td><td>2 minutes</td><td>Payment service p95 latency is high</td><td>Payment-service p95 request latency exceeded 500 milliseconds for two minutes.</td><td><code>https://example.invalid/runbooks/payment-service-latency</code></td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>PaymentServiceContainerRestarted</code></td><td>Restart counter increases within ten minutes</td><td>0 minutes</td><td>Payment service container restarted</td><td>A payment-service container restart was observed in the last ten minutes.</td><td><code>https://example.invalid/runbooks/payment-service-restarts</code></td></tr>
+</tbody>
+</table>
 
 The `example.invalid` runbook URLs are deliberate local-project placeholders; they do not resolve. Replace them with published runbooks before using these rules outside the local demo.
 
@@ -24,21 +30,43 @@ The metrics middleware labels HTTP status classes as `2xx`, `4xx`, and `5xx`. Pr
 
 For local testing, `OPSPILOT_DEMO_FAILURES=true` enables `/demo/fail` and `/demo/slow`. The application defaults the flag to false; only the local kind Deployment enables it. Request logs include metadata only and omit payment bodies and credentials.
 
-The ignored local file `infrastructure/monitoring/prometheus/alertmanager.local.yaml` routes alerts labelled `service="payment-service"` to the in-cluster sample receiver at `/demo/alertmanager-webhook`. Alert firing and delivery were verified in the current kind cluster. This receiver is for local testing and is not a production alert destination.
+The current tracked configuration, `infrastructure/monitoring/prometheus/alertmanager-opspilot.yaml`, routes alerts labelled `service="payment-service"` to the OpsPilot API at `http://opspilot-backend.opspilot.svc.cluster.local:8080/api/v1/alerts/webhook`. The ignored `alertmanager.local.yaml` file is a legacy Phase 4 sample receiver and should not be included when applying the current release values.
+
+Start a local Alertmanager view by running this command in a terminal and
+leaving the forward active:
+
+```powershell
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 --address 127.0.0.1
+```
+
+Then open [http://127.0.0.1:9093](http://127.0.0.1:9093) or verify the service
+with `Invoke-RestMethod http://127.0.0.1:9093/-/ready`. The step-by-step
+service and port table is in [TODO.md](../../TODO.md#local-port-forward-map).
+The live webhook acceptance run and payload contract are documented in
+[TODO.md](../../TODO.md#7-alertmanager-integration).
+
+The backend accepts Alertmanager v4 payloads, allows operational labels
+and summary/description/runbook annotations, drops unrelated labels such as
+pod names, redacts common secret patterns, and deduplicates alert fingerprints
+into a stable incident. See Phase 7 for the webhook request/response examples,
+database/queue retry behavior, and test results.
 
 ## Phase 5 failure-scenario alerts
 
 The version-controlled PrometheusRule is infrastructure/monitoring/prometheus/failure-scenario-rules.yaml. Every scenario alert is warning severity, owned by team=opspilot, tagged environment=local and scenario=<scenario>. The database-timeout rule also carries service=payment-service. Rules use a 30-second for period.
 
-| Alert | Trigger | Evidence to inspect |
-|---|---|---|
-| KubeWorkloadCrashLooping | Restart counter increases for the isolated crashloop container. | Pod BackOff events and previous container logs in failure-scenarios. |
-| KubeWorkloadCPUHigh | CPU usage exceeds 50m for the bounded CPU workload. | container_cpu_usage_seconds_total and cAdvisor CPU throttling. |
-| KubeWorkloadMemoryHigh | Working set exceeds 30MiB; the test container is capped at 64MiB. | container_memory_working_set_bytes. |
-| PaymentServiceDatabaseTimeout | A payment-service database-timeout request returns 5xx. | HTTP 504 metric and Loki JSON dependency_timeout event. |
-| KubeDeploymentUnavailable | Desired deployment replicas exceed available replicas. | Readiness probe HTTP 404 event in failure-scenarios. |
-| KubeContainerImagePullBackOff | The test pod enters ImagePullBackOff for its node-local missing image. | Pod waiting reason and failed pull event. |
-| KubeDeploymentReplicasUnavailable | Two replicas are desired but only one is available under strict anti-affinity. | FailedScheduling event, desired/available replica metrics. |
+<table>
+<thead><tr><th style="background-color:#F57C00;color:#FFFFFF;">Alert</th><th style="background-color:#F57C00;color:#FFFFFF;">Trigger</th><th style="background-color:#F57C00;color:#FFFFFF;">Evidence to inspect</th></tr></thead>
+<tbody>
+<tr style="background-color:#FFF3E0;"><td><code>KubeWorkloadCrashLooping</code></td><td>Restart counter increases for the isolated crashloop container.</td><td>Pod BackOff events and previous container logs in failure-scenarios.</td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>KubeWorkloadCPUHigh</code></td><td>CPU usage exceeds 50m for the bounded CPU workload.</td><td><code>container_cpu_usage_seconds_total</code> and cAdvisor CPU throttling.</td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>KubeWorkloadMemoryHigh</code></td><td>Working set exceeds 30MiB; the test container is capped at 64MiB.</td><td><code>container_memory_working_set_bytes</code>.</td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>PaymentServiceDatabaseTimeout</code></td><td>A payment-service database-timeout request returns 5xx.</td><td>HTTP 504 metric and Loki JSON dependency_timeout event.</td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>KubeDeploymentUnavailable</code></td><td>Desired deployment replicas exceed available replicas.</td><td>Readiness probe HTTP 404 event in failure-scenarios.</td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>KubeContainerImagePullBackOff</code></td><td>The test pod enters ImagePullBackOff for its node-local missing image.</td><td>Pod waiting reason and failed pull event.</td></tr>
+<tr style="background-color:#FFF3E0;"><td><code>KubeDeploymentReplicasUnavailable</code></td><td>Two replicas are desired but only one is available under strict anti-affinity.</td><td>FailedScheduling event, desired/available replica metrics.</td></tr>
+</tbody>
+</table>
 
 The scenario instructions and PromQL selectors are in [scenarios/README.md](../../scenarios/README.md). Use [Prometheus Alerts](http://127.0.0.1:19091/alerts) while its local port-forward is active. A firing-alert screenshot and Loki timeout-log screenshot are embedded in TODO.md Section 5.
 
