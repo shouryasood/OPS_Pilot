@@ -1585,16 +1585,17 @@ kubectl apply -f sample-app/k8s/payment-service.yaml
 kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
 ```
 
-Smoke-test the app by port-forwarding the service in one terminal:
+Smoke-test the app by port-forwarding the service in one terminal. Use
+local port 8000 if it is free; if it is occupied, use 8002 as shown:
 
 ``` powershell
-kubectl port-forward -n demo-app svc/payment-service 8000:8000
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
 ```
 
 Then, in another terminal:
 
 ``` powershell
-Invoke-RestMethod http://localhost:8000/health; Invoke-RestMethod http://localhost:8000/ready; Invoke-RestMethod -Method Post -Uri http://localhost:8000/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}'
+Invoke-RestMethod http://localhost:8002/health; Invoke-RestMethod http://localhost:8002/ready; Invoke-RestMethod -Method Post -Uri http://localhost:8002/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}'
 ```
 
 To run the FastAPI app directly on Windows for code debugging, use Uvicorn
@@ -1608,10 +1609,19 @@ python -m pip install -r sample-app\requirements.txt
 python -m uvicorn app.main:app --app-dir sample-app --host 127.0.0.1 --port 8001 --access-log
 ```
 
-Use a separate port (8001) if the Kubernetes port-forward already uses
-8000. This local Uvicorn process is only for debugging; rebuild and
-redeploy the image to test Alloy and Loki, since they collect logs from
-the Kubernetes container. The project owner has confirmed the local
+Use port 8001 for the local Uvicorn process. If local port 8000 is
+already occupied by an existing Kubernetes port-forward, reuse that
+forward instead of starting a duplicate. Otherwise, forward the app
+Service to port 8002:
+
+```powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+```
+
+Send app requests to `http://localhost:8002` through that forward. The
+local Uvicorn process is only for debugging; rebuild and redeploy the
+image to test Alloy and Loki, since they collect logs from the Kubernetes
+container. The project owner has confirmed the local
 `/health` response returns `{"status":"ok"}` and an `X-Request-ID`.
 PowerShell commands must be separated by newlines or semicolons; run the
 pip install, Uvicorn, Docker build, and Kubernetes rollout steps
@@ -1631,19 +1641,24 @@ those endpoints are unavailable by design in this local cluster.
 
 Continue in this order:
 
-1. Verify the successful image rebuild and rollout by checking the
-   Deployment image and ready pod; then generate requests and inspect the
-   pod logs for JSON fields (`request_id`, `method`, `path`, `status_code`,
-   and `duration_ms`).
-2. Query `{namespace="demo-app", container="payment-service"} | json`
-   in Grafana Explore with Loki selected. Confirm the fields are parsed.
-3. Investigate the `UNKNOWN` Prometheus alert rules, configure and test
-   an Alertmanager webhook receiver, and document alert labels and
-   annotations.
-4. Configure both Grafana data sources, build the payment-service
-   dashboard, export its JSON under
-   `infrastructure/monitoring/grafana/dashboards/`, and verify it can be
+The project owner reports that the image was rebuilt and rolled out and
+the JSON request logs were verified in Loki. Continue with the remaining
+Phase 4 tasks:
+
+1. Investigate and resolve the `UNKNOWN` payment alert rule evaluations
+   in Prometheus. A healthy evaluation may show `INACTIVE` when no test
+   incident is occurring.
+2. Configure an Alertmanager webhook receiver, trigger a test alert, and
+   verify delivery. Document the alert labels and annotations.
+3. Test Loki behavior during a controlled outage and document recovery.
+4. Configure/verify Grafana's Prometheus and Loki data sources, build the
+   payment-service dashboard, export its JSON under
+   `infrastructure/monitoring/grafana/dashboards/`, and confirm it can be
    provisioned again from the repository.
+
+Some kind control-plane scrape targets were `DOWN` in the supplied
+Prometheus screenshot. Triage those local-only targets separately from
+the payment service, whose scrape target was `UP`.
 
 The detailed verification commands and current status are in
 `TODO.md`, Section 4.2. Do not move to Phase 5 until the Phase 4

@@ -186,8 +186,8 @@ namespaces exist; no application requires cluster-admin.
 -   [x] Implement `GET /ready`.
 -   [x] Implement `GET /metrics`.
 -   [x] Implement `POST /payments`.
--   [x] Add request IDs (local `/health` response header verified; verify from the deployed pod too).
--   [~] Add structured JSON logs (middleware is implemented and image redeployed; confirm the pod emits JSON).
+-   [x] Add request IDs (local `/health` response header verified).
+-   [x] Add structured JSON logs (owner reports JSON records verified from the deployed pod and Loki).
 -   [x] Add request latency instrumentation.
 -   [x] Add request count and HTTP status metrics.
 -   [ ] Add configurable database dependency.
@@ -303,20 +303,19 @@ Screenshot evidence supplied by the project owner:
 -   [x] Deploy Grafana Alloy.
 -   [x] Configure Kubernetes container log discovery.
 -   [x] Configure log forwarding to Loki.
--   [ ] Verify payment-service logs in Loki.
--   [ ] Add structured log fields.
+-   [x] Verify payment-service logs in Loki (owner-reported).
+-   [x] Add structured log fields (owner-reported).
 -   [x] Configure retention appropriate for local development.
 -   [ ] Test Loki unavailability behavior.
 
 ### Progress notes and commands
 
 The project owner reports completing the Alloy deployment/configuration,
-adding the request logging middleware, and successfully rebuilding,
-loading, and rolling out the payment-service image with the corrected
-uppercase Dockerfile path. The local health response confirms an
-`X-Request-ID`. Next, verify JSON log lines from the Kubernetes pod and
-then query those lines in Loki; the local Uvicorn process does not send
-logs to Alloy.
+adding the request logging middleware, rebuilding/loading the image with
+the correctly cased Dockerfile path, rolling out the Deployment, and
+verifying structured payment-service logs in Loki. The local health
+response also confirmed an `X-Request-ID`. The local Uvicorn process is
+only a code-debugging path; Alloy collects from the Kubernetes container.
 
 ```powershell
 helm repo add grafana-community https://grafana-community.github.io/helm-charts
@@ -328,10 +327,10 @@ kubectl get pods -n monitoring -l app.kubernetes.io/name=alloy
 kubectl logs -n monitoring -l app.kubernetes.io/name=alloy --tail=100
 ```
 
-### Current checkpoint: verify deployed JSON request logs
+### Completed task: JSON request logging
 
-Edit `sample-app/app/main.py`. Add these imports with the existing
-imports:
+Implementation reference for `sample-app/app/main.py`: these imports
+support the request logging middleware:
 
 ```python
 import json
@@ -342,8 +341,9 @@ import time
 `main.py` exposes the FastAPI ASGI object as `app`; it does not start an
 HTTP server by itself. Do not run `python sample-app/app/main.py` to
 launch it. For optional local debugging from the repository root, use a
-virtual environment and Uvicorn on port 8001 (leave 8000 available for
-the Kubernetes port-forward):
+virtual environment and Uvicorn on port 8001. Use port 8000 for the
+Kubernetes port-forward when available; if 8000 is already occupied,
+forward the Service to local port 8002 instead:
 
 ```powershell
 python -m venv .venv
@@ -427,8 +427,8 @@ async def log_request(request, call_next):
 ```
 
 The project owner reports the following image build, load, and rollout
-completed successfully. Keep each command separate so later commands do
-not run after an error:
+completed successfully. These commands reproduce that deployment. Keep
+each command separate so later commands do not run after an error:
 
 ```powershell
 docker build -t opspilot/payment-service:0.1.0 -f sample-app/Dockerfile sample-app
@@ -466,10 +466,17 @@ kubectl get deployment payment-service -n demo-app -o jsonpath='{.spec.template.
 kubectl get pods -n demo-app -l app=payment-service -o wide
 ```
 
-Generate sample requests (keep the app port-forward open on port 8000):
+Generate sample requests. If local port 8000 is occupied, forward the
+Kubernetes Service to port 8002. Leave this running in one terminal:
 
 ```powershell
-1..20 | ForEach-Object { Invoke-RestMethod -Method Post -Uri http://localhost:8000/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}' | Out-Null; Start-Sleep -Milliseconds 250 }
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+```
+
+In a second terminal, send sample requests:
+
+```powershell
+1..20 | ForEach-Object { Invoke-RestMethod -Method Post -Uri http://localhost:8002/payments -ContentType 'application/json' -Body '{"amount":12.5,"currency":"USD"}' | Out-Null; Start-Sleep -Milliseconds 250 }
 ```
 
 Check the container output for JSON records and an `x-request-id` response
@@ -477,7 +484,7 @@ header:
 
 ```powershell
 $pod = kubectl get pods -n demo-app -l app=payment-service -o jsonpath='{.items[0].metadata.name}'; kubectl logs -n demo-app $pod --since=5m
-Invoke-WebRequest -Uri http://localhost:8000/health | Select-Object -ExpandProperty Headers
+Invoke-WebRequest -Uri http://localhost:8002/health | Select-Object -ExpandProperty Headers
 ```
 
 In Grafana **Explore**, select Loki and run:
@@ -487,8 +494,8 @@ In Grafana **Explore**, select Loki and run:
 ```
 
 Verify the parsed `request_id`, `method`, `path`, `status_code`, and
-`duration_ms` fields. Then mark **Verify payment-service logs in Loki**
-and **Add structured log fields** complete.
+`duration_ms` fields. This task is owner-reported complete; retain these
+steps to reproduce the log check on a fresh cluster.
 
 If the pod logs show JSON but the Loki query returns nothing, check Alloy
 first and retry the broad namespace query before narrowing to the
