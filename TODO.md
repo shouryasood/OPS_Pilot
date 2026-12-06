@@ -24,6 +24,7 @@
 ## Progress snapshot
 
 -   **Completed:** local kind cluster, payment-service deployment, and Phase 4 observability acceptance checks.
+-   **Sections 0–3 audit (2026-12-06):** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
 -   **Verified in this update:** controlled 5xx, p95 latency, and restart alerts fired; Alertmanager delivered notifications to the in-cluster receiver; Loki logs remained queryable after outage/recovery; Grafana data sources and the provisioned dashboard passed API health checks.
 -   **Current phase:** Phase 4 acceptance passed; Phase 5 failure simulations are next.
 -   **Local cluster note:** use the tested port map in Section 4.1. Loki runs monolithic with caches disabled for the small kind cluster.
@@ -86,8 +87,9 @@ flowchart LR
 
 # 0. Project governance
 
--   [ ] Confirm repository name and public/private visibility.
--   [ ] Add project description and topics to GitHub.
+-   [x] Confirm repository name and public/private visibility: the GitHub repository is `shouryasood/OPS_Pilot` and is public.
+-   [x] Add project description.
+-   [ ] Add GitHub topics.
 -   [ ] Select and add an open-source license.
 -   [ ] Add `CONTRIBUTING.md`.
 -   [ ] Add `SECURITY.md`.
@@ -96,53 +98,127 @@ flowchart LR
 -   [ ] Add pull request template.
 -   [ ] Define branch protection for `main`.
 -   [ ] Require CI checks before merge.
--   [ ] Create labels for `bug`, `feature`, `security`, `documentation`,
-    `infrastructure`, `ai-evaluation` and `good-first-issue`.
+-   [~] Ensure the requested GitHub issue labels exist.
+    -   Present: `bug`, `documentation`.
+    -   Still needed: `feature`, `security`, `infrastructure`,
+        `ai-evaluation`, and the exact `good-first-issue` label (GitHub
+        currently has the default label named `good first issue`).
 -   [ ] Create GitHub milestones for v0.1 through v1.0.
 
-**Acceptance criteria:** Repository governance files exist, contribution
-expectations are documented and `main` is protected.
+**How this status was checked:** `gh repo view` confirmed the repository
+name, public visibility, description, and absence of topics/license metadata.
+`gh label list` showed the current labels. The branch-protection API returned
+`Branch not protected (404)` for `main`; no issue/PR templates or CI workflow
+are present in the checkout. No governance files have been added yet.
+
+Read-only audit commands (PowerShell):
+
+```powershell
+gh repo view shouryasood/OPS_Pilot --json name,visibility,description,url,repositoryTopics,licenseInfo
+gh label list -R shouryasood/OPS_Pilot --limit 100
+gh api repos/shouryasood/OPS_Pilot/branches/main/protection
+gh api repos/shouryasood/OPS_Pilot/milestones?state=all
+```
+
+**Acceptance criteria:** Not met yet. Governance files, topics/license,
+templates, milestones, branch protection, and required CI checks remain
+outstanding.
 
 # 1. Local development environment
 
 ## 1.1 Workstation prerequisites
 
--   [ ] Install or update WSL2.
--   [ ] Install Docker Desktop.
--   [ ] Enable Docker Desktop WSL2 engine.
--   [ ] Verify Docker daemon is running.
--   [ ] Install Git.
--   [ ] Install GitHub CLI.
--   [ ] Install Python 3.12+.
--   [ ] Install Node.js LTS.
--   [ ] Install kubectl.
--   [ ] Install kind.
--   [ ] Install Helm.
--   [ ] Install VS Code.
--   [ ] Verify all executable versions.
--   [ ] Confirm adequate CPU, memory and disk capacity.
+-   [x] Install or update WSL2 (WSL version `3.0.5.0`; kind nodes report the WSL2 kernel).
+-   [x] Install Docker Desktop.
+-   [x] Enable and use Docker Desktop's WSL2 Linux engine (Docker reports `Docker Desktop`; the kind nodes use the WSL2 kernel).
+-   [x] Verify Docker daemon is running.
+-   [x] Install Git.
+-   [x] Install GitHub CLI.
+-   [x] Install Python 3.12+.
+-   [x] Install Node.js (installed version `v26.13.1`).
+-   [x] Install `kubectl`.
+-   [x] Install kind.
+-   [x] Install Helm.
+-   [x] Install VS Code.
+-   [x] Verify installed executable versions (captured below).
+-   [x] Confirm adequate CPU, memory and disk capacity for the local kind stack (12 logical CPUs, about 15.7 GiB RAM, and 90 GiB free on the project D: drive were observed).
 
-**Acceptance criteria:** Docker can run `hello-world`; all required CLI
-tools return versions; Kubernetes tooling can communicate with a
-cluster.
+**Installed versions observed on 2026-12-06:**
+
+| Tool | Version / evidence |
+|---|---|
+| WSL | `3.0.5.0` |
+| Docker Desktop / Engine | `29.9.3` client and server |
+| Git | `2.52.0.windows.1` |
+| GitHub CLI | `2.103.3` |
+| Python | `3.14.0` |
+| Node.js / npm | `v26.13.1` / `11.20.0` |
+| kubectl | `v1.35.3` |
+| kind | `v0.33.0` |
+| Helm | `v4.3.2` |
+| VS Code | `1.149.0` |
+| Host capacity | 12 logical CPUs, about 15.7 GiB RAM; project drive D: has 90 GiB free |
+
+**How it was verified:** The CLI versions were queried in PowerShell.
+`docker version` returned a client and server version, and `kubectl get
+nodes` successfully reached the cluster. The Docker daemon is active and is
+running the kind node containers. `docker run --rm hello-world` was not
+rerun during this documentation audit.
+
+PowerShell version-check command:
+
+```powershell
+wsl --version; docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'; git --version; gh --version; python --version; node --version; npm --version; kubectl version --client; kind version; helm version --short; code --version
+```
+
+Cluster connectivity check:
+
+```powershell
+kubectl config current-context; kubectl get nodes -o wide
+```
+
+**Acceptance criteria:** The required tools are installed and return
+versions, Docker's daemon responds, and Kubernetes tooling communicates
+with the two-node cluster. The explicit `hello-world` smoke command was
+not rerun during this documentation audit.
 
 ## 1.2 Repository initialization
 
--   [ ] Create `opspilot-ai-sre-platform` on GitHub.
--   [ ] Clone or initialize the local repository.
--   [ ] Create the root README.
--   [ ] Create `.gitignore`.
+-   [ ] Create the specifically planned `opspilot-ai-sre-platform` repository on GitHub. The existing repository is named `OPS_Pilot`; confirm/rename only if that canonical name is required.
+-   [x] Clone or initialize the local repository (`origin` is `https://github.com/shouryasood/OPS_Pilot.git`).
+-   [x] Create the root README.
+-   [x] Create `.gitignore`.
 -   [ ] Create `.env.example`.
--   [ ] Create initial `docs/` directories.
--   [ ] Create `backend/`, `frontend/`, `mcp-servers/`,
-    `infrastructure/`, `sample-app/`, `scenarios/` and `scripts/`.
--   [ ] Configure Git username and email.
--   [ ] Create initial commit.
--   [ ] Push initial commit to GitHub.
+-   [x] Create initial `docs/` directories, including `docs/operations/` and `docs/observability/evidence/`.
+-   [~] Create the planned project directories.
+    -   Present: `docs/`, `infrastructure/`, `sample-app/`, `scenarios/`,
+        and `scripts/`.
+    -   Not present: `backend/`, `frontend/`, and `mcp-servers/`.
+-   [x] Configure Git username and email (`Shourya`, `shouryasoodib@gmail.com`).
+-   [x] Create the initial commit (`6b0b1f1 Initial commit`).
+-   [x] Push the repository history to GitHub (`origin` is configured and the current `Phase4` branch tracks `origin/Phase4`).
 -   [ ] Confirm no secrets or local state were committed.
 
-**Acceptance criteria:** A clean clone contains the initial structure
-and no local credentials.
+**Important repository hygiene finding:** `.gitignore` excludes Python
+bytecode, but `sample-app/app/__pycache__/main.cpython-315.pyc` is already
+tracked. Therefore the no-local-state acceptance item is intentionally still
+unchecked; ignoring a file does not remove it from Git history or the index.
+
+**How this was checked:** `git status --short --branch`, `git log`,
+`git remote -v`, `git config user.name`, `git config user.email`, and
+`git ls-files` were inspected. The working tree was clean at the time of
+the audit, but the tracked bytecode artifact remains.
+
+PowerShell repository checks:
+
+```powershell
+git status --short --branch; git log --oneline --reverse -4; git remote -v; git config user.name; git config user.email; git ls-files
+```
+
+**Acceptance criteria:** Partly met. The existing checkout and initial
+history are on GitHub, but the planned canonical repository name, some
+directories, `.env.example`, and repository hygiene verification remain
+outstanding.
 
 # 2. Kubernetes foundation
 
@@ -151,12 +227,31 @@ and no local credentials.
 -   [x] Create `infrastructure/kind/cluster.yaml`.
 -   [x] Configure one control-plane node.
 -   [x] Configure one worker node.
--   [ ] Configure required local port mappings.
+-   [x] Configure required local service port access with `kubectl port-forward` (the temporary forwards are documented in the Phase 4 port map; static `extraPortMappings` are not needed for this setup).
 -   [x] Create the `opspilot` kind cluster.
 -   [x] Verify both nodes become `Ready`.
 -   [x] Verify current kubectl context is `kind-opspilot`.
 -   [ ] Document cluster deletion and recreation.
 -   [ ] Test cluster recreation from a clean state.
+
+**How it was done:** `infrastructure/kind/cluster.yaml` names the cluster
+`opspilot` and declares one `control-plane` plus one `worker`. The running
+cluster reports both nodes `Ready`, and its current context is
+`kind-opspilot`. Local access uses temporary `kubectl port-forward`
+sessions; the payment service and observability ports are listed in the
+Phase 4 port map below. The cluster does not need static
+`extraPortMappings` for this workflow.
+
+PowerShell commands used to create and inspect the cluster:
+
+```powershell
+kind create cluster --config infrastructure/kind/cluster.yaml --wait 5m
+kubectl config current-context; kubectl get nodes -o wide
+```
+
+**Acceptance criteria:** Cluster topology is running and reproducible from
+the checked-in manifest. Local port-forward access is configured and
+documented. Clean deletion/recreation has not been tested.
 
 ## 2.2 Namespaces and policies
 
@@ -164,15 +259,28 @@ and no local credentials.
 -   [x] Create `monitoring` namespace.
 -   [x] Create `data` namespace.
 -   [x] Create `demo-app` namespace.
--   [x] Add common labels.
--   [ ] Define ServiceAccounts.
+-   [x] Add common labels (`app.kubernetes.io/part-of: opspilot`).
+-   [ ] Define dedicated ServiceAccounts.
 -   [ ] Define least-privilege RBAC.
 -   [ ] Add default-deny NetworkPolicies where supported.
 -   [ ] Verify service-to-service connectivity requirements.
 -   [ ] Document namespace ownership and boundaries.
 
-**Acceptance criteria:** Cluster creation is reproducible; all
-namespaces exist; no application requires cluster-admin.
+**How it was done:** `infrastructure/kind/namespaces.yaml` defines the
+four project namespaces and applies the common `app.kubernetes.io/part-of`
+label. `kubectl get namespaces --show-labels` confirmed they are active.
+The payment Deployment disables automatic ServiceAccount token mounting,
+but dedicated identities, RBAC, NetworkPolicies, and cross-service policy
+checks have not been completed.
+
+PowerShell commands used:
+
+```powershell
+kubectl apply -f infrastructure/kind/namespaces.yaml; kubectl get namespaces --show-labels
+```
+
+**Acceptance criteria:** The four namespaces and common labels are present.
+Security policies and ownership documentation remain outstanding.
 
 # 3. Sample payment application
 
@@ -183,44 +291,107 @@ namespaces exist; no application requires cluster-admin.
 -   [x] Implement `GET /ready`.
 -   [x] Implement `GET /metrics`.
 -   [x] Implement `POST /payments`.
--   [x] Add request IDs (local `/health` response header verified).
--   [x] Add structured JSON logs (owner reports JSON records verified from the deployed pod and Loki).
+-   [x] Add request IDs and return `X-Request-ID` (verified on the local `/health` response).
+-   [x] Add structured JSON request logs with `request_id`, `method`, `path`, `status_code`, and `duration_ms` (owner verified deployed records in the pod and Loki).
 -   [x] Add request latency instrumentation.
 -   [x] Add request count and HTTP status metrics.
 -   [ ] Add configurable database dependency.
--   [ ] Add deterministic test mode.
--   [ ] Add graceful shutdown.
+-   [x] Add controlled deterministic demo behavior, gated by `OPSPILOT_DEMO_FAILURES=true` (`/demo/fail` and `/demo/slow`).
+-   [ ] Add explicit graceful-shutdown handling.
 -   [ ] Add unit tests.
 -   [ ] Add API tests.
 
+**How it was done:** `sample-app/app/main.py` implements the endpoints,
+FastAPI request middleware, JSON request logs, and Prometheus
+instrumentation. The request middleware creates or accepts `X-Request-ID`,
+returns it in the response header, records status and elapsed time, and
+does not log payment request bodies. Controlled failure/latency routes are
+only registered when the demo environment variable is enabled.
+
+PowerShell commands used for local verification after opening the port
+forward:
+
+```powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000
+Invoke-WebRequest http://127.0.0.1:8002/health | Select-Object -ExpandProperty Headers
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8002/payments -ContentType 'application/json' -Body '{"amount":12.50,"currency":"USD"}'
+Invoke-WebRequest http://127.0.0.1:8002/metrics
+kubectl logs -n demo-app deployment/payment-service --tail=50
+```
+
+The port-forward command runs in its own terminal. Prometheus metric
+queries and Loki log queries are documented in Phase 4.
+
 ## 3.2 Containerization
 
--   [x] Create sample-app Dockerfile.
--   [ ] Use a pinned base image.
--   [x] Run as non-root.
--   [ ] Add health-check behavior.
--   [x] Build image locally.
--   [ ] Scan image with Trivy.
--   [x] Load image into kind.
--   [ ] Verify image is available to Kubernetes.
+-   [x] Create the sample-app Dockerfile (tracked as `sample-app/dockerfile`).
+-   [ ] Pin the base image to an immutable version/digest (`python:3.12-slim` is currently a movable tag).
+-   [x] Run the application as non-root (`USER 10001:10001`).
+-   [x] Add health-check behavior through Kubernetes `/ready` and `/health` probes.
+-   [ ] Add a Dockerfile `HEALTHCHECK` instruction (optional for this Kubernetes deployment; no Docker health check is currently defined).
+-   [x] Build the image locally (`opspilot/payment-service:0.1.0`).
+-   [ ] Scan the image with Trivy.
+-   [x] Load the image into kind.
+-   [x] Verify the image is available to Kubernetes (the `payment-service` pod is `Running` and `1/1 Ready` using `opspilot/payment-service:0.1.0`).
+
+**How it was done:** The Dockerfile installs the bounded dependency
+ranges from `sample-app/requirements.txt`, creates UID/GID `10001`, and
+switches to that non-root user. The image tag was built locally and loaded
+into kind. The Deployment uses `imagePullPolicy: IfNotPresent`; the live
+pod is running that image. Its mutable `python:3.12-slim` base tag still
+needs an immutable patch version or digest before calling the image fully
+pinned.
+
+PowerShell build and kind-load commands:
+
+```powershell
+docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\dockerfile .\sample-app
+if ($LASTEXITCODE -eq 0) { kind load docker-image opspilot/payment-service:0.1.0 --name opspilot }
+kubectl get pods -n demo-app -o wide
+```
+
+On case-sensitive systems, preserve the tracked lower-case filename
+`sample-app/dockerfile` in the `-f` argument.
 
 ## 3.3 Kubernetes deployment
 
 -   [x] Create Deployment manifest.
 -   [x] Create Service manifest.
--   [x] Configure readiness probe.
--   [x] Configure liveness probe.
+-   [x] Configure readiness probe (`/ready`).
+-   [x] Configure liveness probe (`/health`).
 -   [x] Set resource requests.
 -   [x] Set resource limits.
--   [ ] Configure environment variables.
--   [ ] Configure ServiceMonitor or scrape annotations.
+-   [x] Configure environment variables (`OPSPILOT_DEMO_FAILURES=true`).
+-   [x] Configure a ServiceMonitor for `/metrics` (target was verified `UP`).
 -   [x] Deploy to `demo-app`.
--   [x] Verify pod readiness.
--   [x] Test service access.
--   [ ] Document deployment and rollback.
+-   [x] Verify pod readiness (`1/1 Ready`).
+-   [x] Test service access through the Service and local port-forward.
+-   [~] Document deployment and rollback.
+    -   Deployment, rollout, health-check, and port-forward commands are
+        documented in `README.md` and this tracker.
+    -   A rollback command and its verification procedure still need to be
+        documented.
 
-**Acceptance criteria:** Payment service runs in kind, responds to
-health checks and exposes application metrics.
+**How it was done:** `sample-app/k8s/payment-service.yaml` defines the
+Deployment and Service, security context, resource requests/limits,
+environment setting, and HTTP probes. The
+`infrastructure/monitoring/prometheus/payment-service-servicemonitor.yaml`
+manifest selects the service and scrapes `/metrics` every 15 seconds.
+The live Deployment reports one ready replica and a Service endpoint.
+
+PowerShell deployment and verification commands:
+
+```powershell
+kubectl apply -f sample-app/k8s/payment-service.yaml
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+kubectl get deployment,pods,service -n demo-app -o wide
+kubectl get endpoints payment-service -n demo-app
+kubectl apply -f infrastructure/monitoring/prometheus/payment-service-servicemonitor.yaml
+```
+
+**Acceptance criteria:** The payment service is deployed and ready in
+kind, its health probes pass, and its Prometheus scrape is configured.
+Rollback documentation and tests remain to be added.
 
 # 4. Observability stack
 
@@ -400,7 +571,7 @@ env:
 Rebuild and deploy the changed sample image, running these one at a time:
 
 ```powershell
-docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\Dockerfile .\sample-app
+docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\dockerfile .\sample-app
 kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
 kubectl apply -f sample-app/k8s/payment-service.yaml
 kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
@@ -681,23 +852,24 @@ completed successfully. These commands reproduce that deployment. Keep
 each command separate so later commands do not run after an error:
 
 ```powershell
-docker build -t opspilot/payment-service:0.1.0 -f sample-app/Dockerfile sample-app
+docker build -t opspilot/payment-service:0.1.0 -f sample-app/dockerfile sample-app
 kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
 kubectl rollout restart deployment/payment-service -n demo-app
 kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
 ```
 
-**Windows/Docker Desktop note:** the Dockerfile in this repository is
-named `sample-app/Dockerfile` with an uppercase `D`. Use that exact case
-because the Docker build runs in a Linux builder. Run build, image load,
-and rollout as separate commands; PowerShell's `;` continues to later
-commands even if an earlier command fails. A previous lowercase-path
-build failed, after which `kind load` and `rollout restart` still ran, so
-that rollout may have restarted the old image. Repeat the build below,
-and only load/restart after Docker reports a successful build.
+**Docker build troubleshooting note:** An earlier build attempt returned
+`failed to read dockerfile: open dockerfile: no such file or directory`,
+but subsequent semicolon-separated `kind load` and rollout commands still
+executed. Because `;` does not stop PowerShell after failure, that rollout
+could have used the previously loaded image. The tracked path is lowercase
+`sample-app/dockerfile`; build it successfully before loading. The guarded
+command in Section 3.2 only loads the image if the build exits successfully.
+The current local image inspect and live pod verify the tag is present and
+running; they do not by themselves prove that every build invocation succeeded.
 
 ```powershell
-docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\Dockerfile .\sample-app
+docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\dockerfile .\sample-app
 ```
 
 After a successful build, load and roll it out:
