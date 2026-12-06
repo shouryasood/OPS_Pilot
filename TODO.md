@@ -7,10 +7,9 @@
 > · `[!]` Blocked
 >
 > Mark a task complete only after its acceptance criteria have been
-> verified. The local kind cluster, sample payment service, and Phase 4
-> observability acceptance checks have been verified in the current
-> cluster. Later phases remain planned until their checks pass.
-
+> verified. The local kind cluster, payment service, Phase 4 observability,
+> and Phase 5 failure scenarios have been verified in the current cluster.
+> Phase 6 and later remain planned until their checks pass.
 ## Project metadata
 
 -   **Project:** OpsPilot --- AI-Powered SRE Incident Response Platform
@@ -23,10 +22,11 @@
 
 ## Progress snapshot
 
--   **Completed:** local kind cluster, payment-service deployment, and Phase 4 observability acceptance checks.
+-   **Completed:** local kind cluster, payment-service deployment, Phase 4 observability, and Phase 5 failure-simulation acceptance checks.
 -   **Sections 0–3 audit (2026-12-06):** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
 -   **Verified in this update:** controlled 5xx, p95 latency, and restart alerts fired; Alertmanager delivered notifications to the in-cluster receiver; Loki logs remained queryable after outage/recovery; Grafana data sources and the provisioned dashboard passed API health checks.
--   **Current phase:** Phase 4 acceptance passed; Phase 5 failure simulations are next.
+-   **Phase 5 verification:** all seven custom scenario alerts fired; controlled 5xx, database-timeout, and high-latency traffic was exercised; Loki returned structured timeout records; the lab quota and worker-only placement were checked; reset preserved demo-app and monitoring.
+-   **Current phase:** Phase 5 acceptance passed; Phase 6 backend foundation is next.
 -   **Local cluster note:** use the tested port map in Section 4.1. Loki runs monolithic with caches disabled for the small kind cluster.
 
 ------------------------------------------------------------------------
@@ -1014,21 +1014,154 @@ The dashboard JSON is tracked in Git and was provisioned from that version-contr
 
 # 5. Failure simulation
 
--   [ ] Create CrashLoopBackOff scenario.
--   [ ] Create CPU saturation scenario.
--   [ ] Create memory growth scenario.
--   [ ] Create database timeout scenario.
--   [ ] Create high-latency scenario.
--   [ ] Create bad deployment scenario.
--   [ ] Create ImagePullBackOff scenario.
--   [ ] Create replica shortage scenario.
--   [ ] Add safe cleanup/reset scripts.
--   [ ] Document expected telemetry for each scenario.
--   [ ] Document expected alerts for each scenario.
--   [ ] Verify no scenario affects the host or unrelated namespaces.
+**Status: complete and verified on 2026-12-06** in the local kind-opspilot cluster. All workload scenarios were triggered together in the isolated failure-scenarios namespace; application traffic scenarios were exercised through the local payment-service port-forward. Prometheus observed the scenario rules, Loki returned the structured database-timeout event, and the lab was reset without deleting demo-app or monitoring.
 
-**Acceptance criteria:** Each scenario can be triggered and reset
-repeatedly; the expected metric, log or event evidence is visible.
+- [x] Create CrashLoopBackOff scenario.
+- [x] Create CPU saturation scenario.
+- [x] Create memory growth scenario.
+- [x] Create database timeout scenario.
+- [x] Create high-latency scenario.
+- [x] Create bad deployment scenario.
+- [x] Create ImagePullBackOff scenario.
+- [x] Create replica shortage scenario.
+- [x] Add safe cleanup/reset scripts.
+- [x] Document expected telemetry and alerts for every scenario.
+- [x] Verify no scenario affects the host or unrelated namespaces.
+
+Detailed runbook: [scenarios/README.md](scenarios/README.md). Manifests are in scenarios/kubernetes/, bounded alert rules are in infrastructure/monitoring/prometheus/failure-scenario-rules.yaml, and PowerShell/Bash apply, traffic, and reset helpers are in scripts/phase5/.
+
+## Phase 5 topology and safety boundary
+
+~~~mermaid
+flowchart LR
+    Operator[Developer terminal] -->|apply / reset| Lab[failure-scenarios workloads]
+    Traffic[Local controlled HTTP traffic] -->|localhost port-forward :8002| Payment[demo-app payment-service]
+    Lab -->|Kubernetes events and cAdvisor metrics| Prom[Prometheus]
+    Payment -->|request metrics| Prom
+    Payment -->|structured JSON logs| Loki[Loki]
+    Prom --> Rules[Phase 5 alert rules]
+    Rules --> Grafana[Grafana / Prometheus Alerts]
+    Loki --> Grafana
+    Lab --- Quota[failure-scenario-limits ResourceQuota]
+
+    classDef operator fill:#E3F2FD,stroke:#1976D2,color:#0D47A1
+    classDef workload fill:#F3E5F5,stroke:#7B1FA2,color:#4A148C
+    classDef app fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef telemetry fill:#FFF3E0,stroke:#F57C00,color:#E65100
+    classDef containment fill:#E8F5E9,stroke:#388E3C,color:#1B5E20
+    class Operator,Traffic operator
+    class Lab workload
+    class Payment app
+    class Prom,Rules,Loki,Grafana telemetry
+    class Quota containment
+~~~
+
+The lab quota caps resources at 10 pods, 500m requested CPU, 384Mi requested memory, 1 CPU limit, and 512Mi memory limit. Individual test containers have lower limits; the replica-shortage pod is pinned to the kind worker. Traffic is sent only to the local sample payment service. The intentionally missing image points to 127.0.0.1 inside the kind node, so it does not pull from or contact an external registry.
+
+## How Phase 5 was run
+
+From the repository root, the active context was confirmed as kind-opspilot, all manifests passed Kubernetes server-side dry-run, and both PowerShell and Bash script syntax were checked.
+
+~~~powershell
+kubectl config current-context
+kubectl get nodes -o wide
+kubectl apply --dry-run=server -f scenarios/kubernetes/
+kubectl apply --dry-run=server -f infrastructure/monitoring/prometheus/failure-scenario-rules.yaml
+~~~
+
+Apply every bounded workload and its PrometheusRule:
+
+~~~powershell
+.\scripts\phase5\apply.ps1 -All
+kubectl get pods -n failure-scenarios -o wide
+kubectl get resourcequota failure-scenario-limits -n failure-scenarios
+kubectl get events -n failure-scenarios --sort-by=.lastTimestamp
+~~~
+
+The apply script rejects a different Kubernetes context and installs the version-controlled Phase 5 alert rules. -All creates only the lab namespace and test deployments/pod/service. To run one scenario, use -Scenario crashloop, -Scenario cpu-saturation, -Scenario memory-growth, -Scenario database-timeout, -Scenario bad-deployment, -Scenario image-pull-backoff, or -Scenario replica-shortage. High latency needs no extra Kubernetes workload; select -Scenario high-latency.
+
+A local payment-service forward was available on port 8002. If it is not running, start this command in a separate terminal and keep it open:
+
+~~~powershell
+kubectl port-forward -n demo-app svc/payment-service 8002:8000 --address 127.0.0.1
+~~~
+
+Generate bounded traffic. The scripts default to 90 requests and 250ms between requests:
+
+~~~powershell
+.\scripts\phase5\traffic.ps1 -Scenario 5xx -Requests 120 -DelayMilliseconds 250
+.\scripts\phase5\traffic.ps1 -Scenario database-timeout -Requests 90 -DelayMilliseconds 150
+.\scripts\phase5\traffic.ps1 -Scenario high-latency -Requests 90 -DelayMilliseconds 0
+~~~
+
+Open [Prometheus Alerts](http://127.0.0.1:19091/alerts) while the port-forward on 19091 is running. Scenario rules have a 30-second pending period. The payment 5xx alert requires more than 5% 5xx responses for one minute; the payment p95 alert requires latency over 500ms for two minutes. Allow for the scrape interval and each rule's for period before expecting FIRING.
+
+## Scenario evidence matrix
+
+| Scenario | Trigger and bounded scope | Expected telemetry / evidence | Expected alert |
+|---|---|---|---|
+| CrashLoopBackOff | Apply crashloop.yaml; the test container exits non-zero. | kubectl get pods -n failure-scenarios; events show BackOff; previous logs contain controlled scenario crash loop; increase(kube_pod_container_status_restarts_total{namespace="failure-scenarios",container="crashloop"}[5m]) > 0. | KubeWorkloadCrashLooping |
+| CPU saturation | Apply cpu-saturation.yaml; one busy loop is capped at 100m CPU and 64Mi memory. | rate(container_cpu_usage_seconds_total{namespace="failure-scenarios",pod=~"cpu-saturation-.*",container!="",image!=""}[2m]); inspect cAdvisor throttling if desired. | KubeWorkloadCPUHigh when usage exceeds 50m for 30s. |
+| Memory growth | Apply memory-growth.yaml; allocates four 8MiB chunks, then sleeps; container limit is 64Mi. | container_memory_working_set_bytes{namespace="failure-scenarios",pod=~"memory-growth-.*"} crosses 30MiB. | KubeWorkloadMemoryHigh |
+| Database timeout | Apply database-timeout.yaml, then call /demo/database-timeout; the in-namespace blackhole accepts the TCP request but withholds a reply. | HTTP 504; http_requests_total{namespace="demo-app",service="payment-service",handler="/demo/database-timeout",status="5xx"}; Loki JSON event dependency_timeout with dependency database-blackhole and timeout_ms=500. | PaymentServiceDatabaseTimeout; sustained traffic can also fire PaymentServiceHigh5xxRate. |
+| High latency | Call /demo/slow; the sample route sleeps one second and returns 200. | histogram_quantile(0.95,sum by (le)(rate(http_request_duration_highr_seconds_bucket{namespace="demo-app",service="payment-service"}[5m]))). | PaymentServiceHighP95Latency |
+| Bad deployment | Apply bad-deployment.yaml; its intentionally invalid readiness path keeps the pod unready while liveness remains valid. | Deployment desired replicas exceed available replicas; events show readiness probe HTTP 404; inspect kubectl describe deployment bad-deployment -n failure-scenarios. | KubeDeploymentUnavailable; generic Kubernetes pod/deployment alerts may also become pending. |
+| ImagePullBackOff | Apply image-pull-backoff.yaml; image name points at an unavailable loopback registry in the kind node. | Pod waiting reason ImagePullBackOff; Kubernetes events show the failed local image pull. | KubeContainerImagePullBackOff |
+| Replica shortage | Apply replica-shortage.yaml; requests two replicas with required same-app anti-affinity and pins both to the worker node. | One replica is Running and one Pending; scheduler event reports anti-affinity conflict; desired replicas exceed available replicas. | KubeDeploymentReplicasUnavailable; generic KubeDeploymentReplicasMismatch may also become pending. |
+
+The alert rules use labels severity=warning, team=opspilot, environment=local, and a scenario name. The database rule also carries service=payment-service. Alert summaries and descriptions are stored with the PrometheusRule manifest. The cluster had pre-existing local kind control-plane scrape warnings; they are not Phase 5 scenario alerts.
+
+### Verify request and log evidence
+
+The local Loki gateway query below returns recent structured database-timeout records:
+
+~~~powershell
+$query = [uri]::EscapeDataString('{namespace="demo-app",container="payment-service"} | json | event="dependency_timeout"')
+Invoke-RestMethod -Uri "http://127.0.0.1:13100/loki/api/v1/query_range?query=$query&limit=5"
+~~~
+
+The payment service remains available at /health during the isolated lab scenarios:
+
+~~~powershell
+Invoke-WebRequest http://127.0.0.1:8002/health | Select-Object -ExpandProperty StatusCode
+kubectl rollout status deployment/payment-service -n demo-app --timeout=120s
+~~~
+
+### Repeatable reset and recovery
+
+Reset one workload with -Scenario <name>. To remove every lab workload and its namespace, run:
+
+~~~powershell
+.\scripts\phase5\reset.ps1 -All
+kubectl get namespace failure-scenarios
+kubectl get pods -n demo-app -o wide
+kubectl get pods -n monitoring -o wide
+kubectl rollout status deployment/payment-service -n demo-app --timeout=120s
+~~~
+
+After cleanup, the namespace lookup should return NotFound. reset.ps1 -All checks the same kind-opspilot context and deletes only failure-scenarios; it does not delete the sample app, monitoring stack, or Phase 5 alert rules. High latency has no persistent workload to remove. The traffic script is bounded to the loopback port-forward.
+
+Bash / Git Bash equivalents:
+
+~~~bash
+bash scripts/phase5/apply.sh --all
+bash scripts/phase5/traffic.sh 5xx 120 0.25
+bash scripts/phase5/traffic.sh database-timeout 90 0.15
+bash scripts/phase5/traffic.sh high-latency 90 0
+bash scripts/phase5/reset.sh --all
+~~~
+
+## Results and screenshots
+
+All seven Phase 5 Prometheus alerts were observed FIRING during the aggregate workload run: KubeWorkloadCrashLooping, KubeWorkloadCPUHigh, KubeWorkloadMemoryHigh, PaymentServiceDatabaseTimeout, KubeDeploymentUnavailable, KubeContainerImagePullBackOff, and KubeDeploymentReplicasUnavailable. Controlled payment traffic also made the 5xx and p95 rules fire. The database timeout query returned actual JSON records from Loki. The payment /health check returned 200, the payment deployment rolled out successfully, and monitoring stayed available.
+
+At the aggregate run snapshot, the lab used 8 pods, 610m CPU limits, and 464Mi memory limits within the 10-pod / 1-CPU / 512Mi quota. All scenario pods were on the kind worker; the intentionally unschedulable replica was Pending and the kind control-plane had no Phase 5 workload. Cleanup was followed by a second apply/reset pass to confirm the lab can be recreated and removed repeatedly.
+
+![Prometheus API screenshot filtered to firing Phase 5 alert rules](docs/scenarios/evidence/phase5-alerts-firing.png)
+
+![Loki query screenshot showing structured database timeout log events](docs/scenarios/evidence/phase5-loki-database-timeout.png)
+
+**Acceptance criteria:** all scenarios can be triggered and reset repeatedly; expected metric, log, or event evidence is visible. Verified in the local kind cluster. See scenarios/README.md for the operator runbook and exact selectors.
 
 # 6. Backend foundation
 
@@ -1456,19 +1589,14 @@ detection through investigation, approval and verification in the UI.
 
 # Current execution focus
 
-**Do not attempt all phases simultaneously.**
+**Phase 5 is complete.** Continue with **Phase 6: Backend foundation**. Keep each later phase open until implementation and acceptance evidence are recorded.
 
-The local cluster, sample payment service, and Phase 4 observability
-acceptance criteria are complete. Continue with **Phase 5: Failure
-simulation**:
+1. [ ] Create backend project metadata, virtual environment, and configuration.
+2. [ ] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
+3. [ ] Add unit/API tests and containerize the backend.
+4. [ ] Design the incident domain and persistence after the service foundation is in place.
 
-1.  [ ] Create a repeatable CrashLoopBackOff scenario and safe cleanup.
-2.  [ ] Create a CPU saturation scenario and observe telemetry.
-3.  [ ] Create a memory growth scenario and observe telemetry.
-4.  [ ] Add database timeout and bad deployment scenarios.
-5.  [ ] Record expected metrics, logs, events, and alerts for each scenario.
-6.  [ ] Verify cleanup leaves unrelated namespaces and host workloads untouched.
+Do not start later integrations until the Phase 6 backend acceptance criteria are testable.
 
-Continue numerically through Phases 6–17 after these scenarios are
-repeatable and documented. Keep later phase checkboxes open until their
-implementation and verification are complete.
+
+

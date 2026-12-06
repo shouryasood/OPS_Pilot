@@ -10,11 +10,11 @@ Push-Location $root
 try {
     $context = kubectl config current-context
     if ($LASTEXITCODE -ne 0 -or $context.Trim() -ne "kind-opspilot") { throw "Expected kubectl context kind-opspilot; got '$context'." }
-    kubectl apply -f infrastructure\monitoring\prometheus\phase5-scenario-rules.yaml
-    if ($LASTEXITCODE -ne 0) { throw "Could not install Phase 5 Prometheus alerts." }
+    kubectl apply -f infrastructure\monitoring\prometheus\failure-scenario-rules.yaml
+    if ($LASTEXITCODE -ne 0) { throw "Could not install failure-scenario Prometheus alerts." }
     if ($All -or $Scenario -ne "high-latency") {
         kubectl apply -f scenarios\kubernetes\namespace.yaml
-        if ($LASTEXITCODE -ne 0) { throw "Could not create phase5-lab." }
+        if ($LASTEXITCODE -ne 0) { throw "Could not create failure-scenarios." }
     }
     $files = @{
         "crashloop" = "scenarios\kubernetes\crashloop.yaml"
@@ -39,5 +39,7 @@ try {
         kubectl apply -f $files[$Scenario]
         if ($LASTEXITCODE -ne 0) { throw "Applying '$Scenario' failed." }
     }
-    if ($Scenario -ne "high-latency") { kubectl get pods -n phase5-lab -o wide }
+    if ($Scenario -ne "high-latency") { kubectl get pods -n failure-scenarios -o wide }
 } finally { Pop-Location }
+
+

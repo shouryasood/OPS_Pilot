@@ -2,19 +2,21 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: bad-deployment
-  namespace: phase5-lab
+  namespace: failure-scenarios
   labels:
     app.kubernetes.io/part-of: opspilot
+    environment: local
     opspilot.ai/scenario: bad-deployment
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: phase5-bad-deployment
+      app: bad-deployment
   template:
     metadata:
       labels:
-        app: phase5-bad-deployment
+        app: bad-deployment
+        environment: local
         opspilot.ai/scenario: bad-deployment
     spec:
       automountServiceAccountToken: false
@@ -50,3 +52,6 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+
+
+

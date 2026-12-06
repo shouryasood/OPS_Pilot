@@ -12,13 +12,12 @@ investigates infrastructure incidents, correlates observability data and
 deployment history, produces evidence-backed root-cause hypotheses, and
 proposes controlled remediation with human approval.**
 
-> Project status: active development. The local kind cluster and sample
-> payment service have been completed and smoke-tested by the project
-> owner. The next milestone is the observability stack. Other capabilities
-> described here remain target design unless explicitly marked as
-> implemented; architecture and acceptance criteria alone do not show
-> that a feature is working.
-
+> Project status: active development. The local kind cluster, sample
+> payment service, Phase 4 observability stack, and Phase 5 failure
+> simulations have been implemented and verified. Phase 6 backend
+> foundation is next. Other capabilities described here remain target
+> design unless explicitly marked as implemented; architecture and
+> acceptance criteria alone do not show that a feature is working.
 ------------------------------------------------------------------------
 
 ## Table of contents
@@ -1511,13 +1510,7 @@ cardinality.
 
 ## 18. Local setup
 
-This section records the current local development baseline and the next
-implementation phase. The project owner reports that the kind cluster,
-namespaces, payment-service image and Kubernetes deployment are in place
-and the service has been smoke-tested. The observability stack is the next
-milestone; do not mark its acceptance criteria complete until each check
-below has been performed.
-
+The local kind cluster, namespaces, sample payment service, and Phase 4 observability stack have been exercised. Phase 5 failure scenarios are implemented and verified; continue with Phase 6, the backend foundation. See the [Phase 5 scenario runbook](scenarios/README.md) and [TODO.md](TODO.md) for trigger commands, telemetry, alert evidence, and cleanup.
 ### Prerequisites
 
 -   Windows 11 with Docker Desktop and WSL2, or Linux/macOS.
@@ -1654,9 +1647,11 @@ The supplied baseline screenshot showed some kind control-plane scrape
 targets down while the payment-service target was up. These local cluster
 signals are separate from the verified payment-service alerts.
 
-Proceed to **Phase 5: Failure simulation** in `TODO.md`. The local demo
-routes remain enabled by `OPSPILOT_DEMO_FAILURES=true` in the sample
-Deployment; the flag defaults to false in the application.
+### Current milestone: Phase 5 failure simulations complete
+
+All eight scenarios were exercised in the local kind cluster. Seven bounded Prometheus scenario alerts fired; controlled payment traffic fired the 5xx and p95 alerts; Loki returned structured database-timeout events. ResourceQuota limits contained the workloads in failure-scenarios, and cleanup preserved demo-app and monitoring.
+
+See the [Phase 5 runbook](scenarios/README.md) for one-command apply, traffic, metric queries, alert expectations, reset, and recovery. The payment demo routes remain enabled only in the local kind Deployment by OPSPILOT_DEMO_FAILURES=true; the application defaults the flag to false. Proceed to Phase 6, Backend foundation, using TODO.md.
 
 ![API-backed Prometheus alert evidence showing the payment 5xx and p95 alerts firing](docs/observability/evidence/payment-alerts-firing.png)
 
@@ -1671,6 +1666,15 @@ not a Grafana browser capture. Grafana's render endpoint returned HTTP 500
 in this local setup; the dashboard itself was verified through Grafana's
 dashboard and data-source APIs.
 
+### Phase 5 failure-simulation evidence
+
+The following screenshots were captured from the running Prometheus and Loki query endpoints while the controlled alerts and structured logs were visible:
+
+![Prometheus view of firing Phase 5 scenario alert rules](docs/scenarios/evidence/phase5-alerts-firing.png)
+
+![Loki response with structured database-timeout events](docs/scenarios/evidence/phase5-loki-database-timeout.png)
+
+The Phase 5 lab is isolated by namespace and ResourceQuota. Its cleanup removes failure-scenarios only and leaves the payment-service and observability stack available.
 #### Local port-forward map
 
 | Purpose | Local port | Kubernetes target |
@@ -1710,10 +1714,7 @@ Phase 4 evidence screenshots and reproduction commands are recorded in
 `TODO.md` under Sections 4.1–4.3. The local test receiver is not a
 production alert destination.
 
-Record the exact chart versions, values files, and verification commands
-in the repository as these components are implemented. Once these checks
-pass, continue to Section 21's v0.2 observability exit criteria and the
-failure-simulation tasks in `TODO.md`.
+Phase 4 and Phase 5 acceptance evidence, chart versions, values files, and reproduction commands are recorded in TODO.md and the corresponding runbooks. Continue with the Phase 6 backend foundation.md`.
 
 Deployments and `make` targets should be documented as they become
 implemented. Do not assume a command works merely because it appears in
@@ -2039,3 +2040,7 @@ project, subject to your intended distribution and contribution model.
 evidence-driven, repeatable and safe. The success criterion is not how
 much AI is used; it is whether engineers can investigate incidents
 faster without sacrificing operational control.**
+
+
+
+

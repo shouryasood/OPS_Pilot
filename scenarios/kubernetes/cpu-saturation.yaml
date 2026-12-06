@@ -2,19 +2,21 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: cpu-saturation
-  namespace: phase5-lab
+  namespace: failure-scenarios
   labels:
     app.kubernetes.io/part-of: opspilot
+    environment: local
     opspilot.ai/scenario: cpu-saturation
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: phase5-cpu-saturation
+      app: cpu-saturation
   template:
     metadata:
       labels:
-        app: phase5-cpu-saturation
+        app: cpu-saturation
+        environment: local
         opspilot.ai/scenario: cpu-saturation
     spec:
       automountServiceAccountToken: false
@@ -37,3 +39,6 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+
+
+

@@ -2,19 +2,21 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: memory-growth
-  namespace: phase5-lab
+  namespace: failure-scenarios
   labels:
     app.kubernetes.io/part-of: opspilot
+    environment: local
     opspilot.ai/scenario: memory-growth
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: phase5-memory-growth
+      app: memory-growth
   template:
     metadata:
       labels:
-        app: phase5-memory-growth
+        app: memory-growth
+        environment: local
         opspilot.ai/scenario: memory-growth
     spec:
       automountServiceAccountToken: false
@@ -38,3 +40,6 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+
+
+

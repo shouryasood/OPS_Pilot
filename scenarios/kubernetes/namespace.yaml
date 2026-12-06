@@ -1,16 +1,17 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: phase5-lab
+  name: failure-scenarios
   labels:
     app.kubernetes.io/part-of: opspilot
-    opspilot.ai/scope: phase5-scenario
+    environment: local
+    opspilot.ai/scope: failure-scenario
 ---
 apiVersion: v1
 kind: ResourceQuota
 metadata:
-  name: phase5-safety
-  namespace: phase5-lab
+  name: failure-scenario-limits
+  namespace: failure-scenarios
 spec:
   hard:
     pods: "10"

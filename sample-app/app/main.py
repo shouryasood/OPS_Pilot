@@ -22,7 +22,7 @@ DEMO_FAILURES_ENABLED = (
 )
 DEMO_DB_HOST = os.getenv(
     "OPSPILOT_DEMO_DB_HOST",
-    "phase5-db-blackhole.phase5-lab.svc.cluster.local",
+    "database-blackhole.failure-scenarios.svc.cluster.local",
 )
 DEMO_DB_PORT = int(os.getenv("OPSPILOT_DEMO_DB_PORT", "5432"))
 DEMO_DB_TIMEOUT_SECONDS = float(
@@ -115,7 +115,7 @@ if DEMO_FAILURES_ENABLED:
                 json.dumps(
                     {
                         "event": "dependency_timeout",
-                        "dependency": "phase5-db-blackhole",
+                        "dependency": "database-blackhole",
                         "timeout_ms": timeout_ms,
                     },
                     separators=(",", ":"),
@@ -130,7 +130,7 @@ if DEMO_FAILURES_ENABLED:
                 json.dumps(
                     {
                         "event": "dependency_unavailable",
-                        "dependency": "phase5-db-blackhole",
+                        "dependency": "database-blackhole",
                         "error_type": type(exc).__name__,
                     },
                     separators=(",", ":"),
@@ -171,3 +171,4 @@ if DEMO_FAILURES_ENABLED:
 Instrumentator().instrument(app).expose(
     app, endpoint="/metrics", include_in_schema=False
 )
+

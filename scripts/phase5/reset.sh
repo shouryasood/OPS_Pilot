@@ -5,8 +5,8 @@ scenario="$1"
 context="$(kubectl config current-context)"
 [[ "$context" == "kind-opspilot" ]] || { echo "Expected kind-opspilot, got $context" >&2; exit 1; }
 if [[ "$scenario" == "--all" ]]; then
-  kubectl delete namespace phase5-lab --ignore-not-found=true --wait=true --timeout=120s
-  echo "Removed only phase5-lab; demo-app and monitoring were not changed."
+  kubectl delete namespace failure-scenarios --ignore-not-found=true --wait=true --timeout=120s
+  echo "Removed only failure-scenarios; demo-app and monitoring were not changed."
 elif [[ "$scenario" == "high-latency" ]]; then
   echo "High-latency requests create no persistent resource; stop traffic.sh."
 else
@@ -21,5 +21,6 @@ else
     *) echo "Unknown scenario: $scenario" >&2; exit 2 ;;
   esac
   kubectl delete -f "$manifest" --ignore-not-found=true --wait=true --timeout=120s
-  echo "Removed $scenario only from phase5-lab."
+  echo "Removed $scenario only from failure-scenarios."
 fi
+

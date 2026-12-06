@@ -2,7 +2,7 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> Current project status (owner-reported): the payment-service app and Kubernetes manifests exist; the kind cluster and namespaces are running; Prometheus scrapes payment-service metrics; Loki and Alloy are installed. Continue with the observability checklist in `TODO.md`. Structured JSON request logging, querying application logs in Loki, and validating alert rules/webhook delivery are still in progress.
+> Current project status (verified 2026-12-06): the kind cluster, payment-service deployment, Phase 4 Prometheus/Alertmanager/Grafana/Loki/Alloy stack, and Phase 5 failure scenarios are implemented and exercised. Phase 5 commands and resource bounds are in [scenarios/README.md](scenarios/README.md); Phase 6 backend foundation is next. Keep local credentials out of Git.
 
 ## Machine requirements
 
@@ -106,6 +106,13 @@ Repository path from Ubuntu/WSL:
 cd "/mnt/[YOUR_PATH]/OPS_Pilot"
 ```
 
+## Phase 5 local simulation requirements
+
+Use the same Windows or WSL environment that owns the kind-opspilot context. The scenario scripts require kubectl and the local kind cluster; Docker must be running for image rebuilds, but no external registry is needed for Phase 5. Bash examples require Git Bash or WSL with curl installed.
+
+The scenarios are bounded to the failure-scenarios namespace by a ResourceQuota: 10 pods, 500m CPU requests, 384Mi memory requests, 1 CPU limits, and 512Mi memory limits. The local payment-service forward uses 8002, Prometheus uses 19091, and the Loki gateway uses 13100 in the tested setup. These ports may be changed when occupied; use the selected local port consistently in the command and browser URL.
+
+Follow [scenarios/README.md](scenarios/README.md) for the trigger, telemetry query, alert expectation, reset, and post-reset health check for every scenario.
 ## Needed in later phases
 
 | Tool / account | Needed when |
@@ -157,3 +164,6 @@ mkdir -p docs/{architecture,operations/runbooks} infrastructure/{kind,helm,monit
 - [Node.js downloads](https://nodejs.org/en/download)
 
 Recheck vendor docs when setting up a new machine because supported versions and installers can change.
+
+
+

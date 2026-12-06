@@ -5,6 +5,7 @@ metadata:
   namespace: demo-app
   labels:
     app: payment-service
+    environment: local
 spec:
   replicas: 1
   selector:
@@ -14,6 +15,7 @@ spec:
     metadata:
       labels:
         app: payment-service
+        environment: local
     spec:
       automountServiceAccountToken: false
       containers:
@@ -24,7 +26,7 @@ spec:
             - name: OPSPILOT_DEMO_FAILURES
               value: "true"
             - name: OPSPILOT_DEMO_DB_HOST
-              value: phase5-db-blackhole.phase5-lab.svc.cluster.local
+              value: database-blackhole.failure-scenarios.svc.cluster.local
             - name: OPSPILOT_DEMO_DB_PORT
               value: "5432"
             - name: OPSPILOT_DEMO_DB_TIMEOUT_SECONDS
@@ -63,10 +65,14 @@ metadata:
   namespace: demo-app
   labels:
     app: payment-service
+    environment: local
 spec:
   selector:
     app: payment-service
+    environment: local
   ports:
     - name: http
       port: 8000
       targetPort: http
+
+

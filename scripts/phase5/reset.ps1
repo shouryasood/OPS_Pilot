@@ -11,9 +11,9 @@ try {
     $context = kubectl config current-context
     if ($LASTEXITCODE -ne 0 -or $context.Trim() -ne "kind-opspilot") { throw "Expected kubectl context kind-opspilot; got '$context'." }
     if ($All) {
-        kubectl delete namespace phase5-lab --ignore-not-found=true --wait=true --timeout=120s
-        if ($LASTEXITCODE -ne 0) { throw "Could not delete phase5-lab." }
-        Write-Host "Removed only phase5-lab; demo-app and monitoring were not changed."
+        kubectl delete namespace failure-scenarios --ignore-not-found=true --wait=true --timeout=120s
+        if ($LASTEXITCODE -ne 0) { throw "Could not delete failure-scenarios." }
+        Write-Host "Removed only failure-scenarios; demo-app and monitoring were not changed."
     } elseif ($Scenario -eq "high-latency") {
         Write-Host "High-latency requests create no persistent resource; stop traffic.ps1."
     } else {
@@ -28,6 +28,7 @@ try {
         }
         kubectl delete -f $files[$Scenario] --ignore-not-found=true --wait=true --timeout=120s
         if ($LASTEXITCODE -ne 0) { throw "Could not reset '$Scenario'." }
-        Write-Host "Removed '$Scenario' only from phase5-lab."
+        Write-Host "Removed '$Scenario' only from failure-scenarios."
     }
 } finally { Pop-Location }
+

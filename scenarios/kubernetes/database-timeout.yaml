@@ -1,20 +1,22 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: phase5-db-blackhole
-  namespace: phase5-lab
+  name: database-blackhole
+  namespace: failure-scenarios
   labels:
     app.kubernetes.io/part-of: opspilot
+    environment: local
     opspilot.ai/scenario: database-timeout
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: phase5-db-blackhole
+      app: database-blackhole
   template:
     metadata:
       labels:
-        app: phase5-db-blackhole
+        app: database-blackhole
+        environment: local
         opspilot.ai/scenario: database-timeout
     spec:
       automountServiceAccountToken: false
@@ -24,7 +26,7 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["python", "-c"]
           args:
-            - "import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('0.0.0.0',5432)); s.listen(128); print('phase5 blackhole database listening',flush=True); c,_=s.accept(); print('accepted simulated database request; withholding response',flush=True); time.sleep(3600)"
+            - "import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('0.0.0.0',5432)); s.listen(128); print('database blackhole scenario listening',flush=True); c,_=s.accept(); print('accepted simulated database request; withholding response',flush=True); time.sleep(3600)"
           ports:
             - name: db
               containerPort: 5432
@@ -50,14 +52,17 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: phase5-db-blackhole
-  namespace: phase5-lab
+  name: database-blackhole
+  namespace: failure-scenarios
   labels:
-    app: phase5-db-blackhole
+    app: database-blackhole
 spec:
   selector:
-    app: phase5-db-blackhole
+    app: database-blackhole
   ports:
     - name: db
       port: 5432
       targetPort: db
+
+
+

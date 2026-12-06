@@ -4,7 +4,7 @@ set -euo pipefail
 scenario="$1"
 context="$(kubectl config current-context)"
 [[ "$context" == "kind-opspilot" ]] || { echo "Expected kind-opspilot, got $context" >&2; exit 1; }
-kubectl apply -f infrastructure/monitoring/prometheus/phase5-scenario-rules.yaml
+kubectl apply -f infrastructure/monitoring/prometheus/failure-scenario-rules.yaml
 if [[ "$scenario" == "--all" ]]; then
   kubectl apply -f scenarios/kubernetes/namespace.yaml
   for name in crashloop cpu-saturation memory-growth database-timeout bad-deployment image-pull-backoff replica-shortage; do
@@ -22,4 +22,5 @@ else
   kubectl apply -f scenarios/kubernetes/namespace.yaml
   kubectl apply -f "scenarios/kubernetes/$scenario.yaml"
 fi
-if [[ "$scenario" != "high-latency" ]]; then kubectl get pods -n phase5-lab -o wide; fi
+if [[ "$scenario" != "high-latency" ]]; then kubectl get pods -n failure-scenarios -o wide; fi
+

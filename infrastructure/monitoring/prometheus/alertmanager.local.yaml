@@ -18,3 +18,4 @@ alertmanager:
         webhook_configs:
           - url: http://payment-service.demo-app.svc.cluster.local:8000/demo/alertmanager-webhook
             send_resolved: true
+

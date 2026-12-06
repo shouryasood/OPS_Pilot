@@ -2,9 +2,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: replica-shortage
-  namespace: phase5-lab
+  namespace: failure-scenarios
   labels:
     app.kubernetes.io/part-of: opspilot
+    environment: local
     opspilot.ai/scenario: replica-shortage
 spec:
   replicas: 2
@@ -12,11 +13,12 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: phase5-replica-shortage
+      app: replica-shortage
   template:
     metadata:
       labels:
-        app: phase5-replica-shortage
+        app: replica-shortage
+        environment: local
         opspilot.ai/scenario: replica-shortage
     spec:
       automountServiceAccountToken: false
@@ -27,7 +29,7 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector:
                 matchLabels:
-                  app: phase5-replica-shortage
+                  app: replica-shortage
               topologyKey: kubernetes.io/hostname
       containers:
         - name: payment-service
@@ -48,3 +50,6 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+
+
+
