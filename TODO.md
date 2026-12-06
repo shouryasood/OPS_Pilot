@@ -1350,6 +1350,14 @@ kubectl logs -n opspilot deployment/opspilot-worker --tail=30
 
 Observed PostgreSQL result after restart: `persisted`; PVC `data-postgresql-0` remained Bound at 2Gi. Worker returned Ready after restart and logs showed `worker_started` and `job_processed` for probe `d0364dfd-3423-415e-a9a2-8cfac917a359`. Both pods ran on the kind worker. Postgres and Redis PVCs remained Bound at 2Gi and 1Gi. An initial Redis UID mismatch and missing namespace-scoped Secret were corrected before successful rollout; the credential values were rotated and were not committed.
 
+#### Phase 6.2 execution screenshot
+
+The live API readiness response is `ready`, confirming the API can reach its
+PostgreSQL and Redis dependencies. Chrome's Pretty print option is enabled in
+this capture.
+
+![Backend readiness response with Chrome Pretty print enabled](docs/backend/evidence/backend-readiness-postgres-redis-pretty.jpg)
+
 ### Data and queue topology
 
 ~~~mermaid
@@ -1527,10 +1535,16 @@ to `investigating`, and returned alert occurrence count `2` for the repeated
 fingerprint. PostgreSQL contained 2 incidents, 1 alert, and 4 audit events
 after the smoke check; these local verification records are retained.
 
+#### Phase 6.3 execution screenshot
+
+The live Swagger UI shows the running service's incident create/list/get,
+transition, and alert-ingest routes.
+
+![Live OpsPilot API Swagger UI showing incident routes](docs/backend/evidence/incident-domain-api-swagger.jpg)
+
 **Visual evidence:** The Mermaid domain diagram above documents relationships
-and lifecycle. Execution evidence is the test output and smoke-check output
-recorded here. No Chrome/desktop screenshot was captured because the project
-instruction is to avoid computer-use browser automation.
+and lifecycle. These screenshots supplement the recorded test and live
+smoke-check results.
 
 **Acceptance criteria:** API persists, retrieves, deduplicates, and transitions
 incidents without AI integration. **Complete.**
