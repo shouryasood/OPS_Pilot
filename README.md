@@ -1579,7 +1579,7 @@ kubectl apply -f infrastructure/kind/namespaces.yaml
 Build and load the sample service image, then deploy it:
 
 ``` powershell
-docker build -t opspilot/payment-service:0.1.0 -f sample-app/dockerfile sample-app
+docker build -t opspilot/payment-service:0.1.0 -f sample-app/Dockerfile sample-app
 kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
 kubectl apply -f sample-app/k8s/payment-service.yaml
 kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
@@ -1611,7 +1611,13 @@ python -m uvicorn app.main:app --app-dir sample-app --host 127.0.0.1 --port 8001
 Use a separate port (8001) if the Kubernetes port-forward already uses
 8000. This local Uvicorn process is only for debugging; rebuild and
 redeploy the image to test Alloy and Loki, since they collect logs from
-the Kubernetes container.
+the Kubernetes container. The project owner has confirmed the local
+`/health` response returns `{"status":"ok"}` and an `X-Request-ID`.
+PowerShell commands must be separated by newlines or semicolons; run the
+pip install, Uvicorn, Docker build, and Kubernetes rollout steps
+separately so a failed command does not allow later deployment commands
+to continue accidentally. The raw and pretty-printed health screenshots
+are embedded in `TODO.md` under Section 4.2.
 
 ### Current milestone: observability (in progress)
 

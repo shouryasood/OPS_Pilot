@@ -353,6 +353,40 @@ The Uvicorn terminal should display the JSON request log lines after
 requests. This local process does not feed Alloy; verify Loki using the
 container deployment after rebuilding and redeploying below.
 
+### Local health-check evidence and PowerShell command separation
+
+The project owner verified `http://127.0.0.1:8001/health`; it returned
+`{"status":"ok"}` and the terminal output showed an `X-Request-ID`
+response header. The two screenshots show the same successful response
+in raw and pretty-printed browser views.
+
+<p><strong>Local health endpoint response.</strong></p>
+<img src="docs/observability/evidence/payment-service-health-response-raw.png" alt="Raw JSON health response from the local FastAPI app" width="700">
+
+<p><strong>The same health response with browser pretty-print enabled.</strong></p>
+<img src="docs/observability/evidence/payment-service-health-response-pretty.png" alt="Pretty-printed JSON health response from the local FastAPI app" width="700">
+
+The pasted PowerShell error came from pasting multiple commands together
+without a newline or separator. PowerShell joined
+`sample-app\requirements.txt` and `docker` into a single invalid path,
+then interpreted later Python `-m` arguments as `kubectl` arguments.
+Run each command in its own prompt, waiting for it to finish before the
+next one:
+
+```powershell
+& 'C:\Users\shour\AppData\Local\Python\pythoncore-3.15-64\python.exe' -m pip install -r .\sample-app\requirements.txt
+```
+
+```powershell
+& 'C:\Users\shour\AppData\Local\Python\pythoncore-3.15-64\python.exe' -m uvicorn app.main:app --app-dir .\sample-app --host 127.0.0.1 --port 8001 --access-log
+```
+
+Keep the second command running in its own terminal. To stop it, press
+`Ctrl+C`; run request checks from a second terminal. Never paste
+`pip install`, `docker build`, image loading, and rollout as adjacent
+commands without explicit separators, and do not continue to image load
+or rollout if `docker build` fails.
+
 After `app = FastAPI(...)`, add a logger and middleware. This logs only
 request metadata; it deliberately excludes request/response bodies.
 
@@ -392,7 +426,28 @@ async def log_request(request, call_next):
 Run locally first, then rebuild and redeploy the image:
 
 ```powershell
-docker build -t opspilot/payment-service:0.1.0 -f sample-app/dockerfile sample-app
+docker build -t opspilot/payment-service:0.1.0 -f sample-app/Dockerfile sample-app
+kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
+kubectl rollout restart deployment/payment-service -n demo-app
+kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
+```
+
+**Windows/Docker Desktop note:** the Dockerfile in this repository is
+named `sample-app/Dockerfile` with an uppercase `D`. Use that exact case
+because the Docker build runs in a Linux builder. Run build, image load,
+and rollout as separate commands; PowerShell's `;` continues to later
+commands even if an earlier command fails. A previous lowercase-path
+build failed, after which `kind load` and `rollout restart` still ran, so
+that rollout may have restarted the old image. Repeat the build below,
+and only load/restart after Docker reports a successful build.
+
+```powershell
+docker build -t opspilot/payment-service:0.1.0 -f .\sample-app\Dockerfile .\sample-app
+```
+
+After a successful build, load and roll it out:
+
+```powershell
 kind load docker-image opspilot/payment-service:0.1.0 --name opspilot
 kubectl rollout restart deployment/payment-service -n demo-app
 kubectl rollout status deployment/payment-service -n demo-app --timeout=180s
