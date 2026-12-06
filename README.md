@@ -1658,11 +1658,18 @@ Proceed to **Phase 5: Failure simulation** in `TODO.md`. The local demo
 routes remain enabled by `OPSPILOT_DEMO_FAILURES=true` in the sample
 Deployment; the flag defaults to false in the application.
 
-![Prometheus showing the payment 5xx and container restart alerts firing](docs/observability/evidence/payment-alerts-firing.png)
+![API-backed Prometheus alert evidence showing the payment 5xx and p95 alerts firing](docs/observability/evidence/payment-alerts-firing.png)
 
 The [Loki structured log query](docs/observability/evidence/loki-structured-log-query.png)
 and [5xx metric graph](docs/observability/evidence/payment-5xx-metric.png)
 are included with the detailed runbook in `TODO.md`.
+
+![Static API-backed preview of the payment-service Grafana dashboard](docs/observability/evidence/grafana-payment-dashboard.png)
+
+The dashboard image is a data preview from live Prometheus and Loki queries,
+not a Grafana browser capture. Grafana's render endpoint returned HTTP 500
+in this local setup; the dashboard itself was verified through Grafana's
+dashboard and data-source APIs.
 
 #### Local port-forward map
 

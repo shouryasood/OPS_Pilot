@@ -471,13 +471,15 @@ is retained as historical troubleshooting evidence):
 
 The earlier baseline screenshots show the payment rules `INACTIVE` (and
 the historical `UNKNOWN` screenshot is retained for troubleshooting).
-The live capture below shows the controlled HTTP 5xx and container
-restart alerts firing. The p95 alert also reached `FIRING` during the
-60-request slow-call test; its alert API state was observed before the
-latency window cleared.
+Short bursts of test failures completed between Prometheus scrapes, so
+they increased the counter without producing a nonzero `rate()`. Sustained
+5xx traffic across scrape intervals, paired with slow calls, made both the
+5xx and p95 rules enter `FIRING` in the Prometheus rule API. The restart
+rule was separately observed firing during the controlled container
+restart test.
 
-<p><strong>Controlled 5xx and container restart alerts in FIRING state.</strong></p>
-<img src="docs/observability/evidence/payment-alerts-firing.png" alt="Prometheus payment-service rules with 5xx and container restart alerts firing" width="900">
+<p><strong>API-backed evidence report: payment 5xx and p95 alerts were FIRING at capture time.</strong></p>
+<img src="docs/observability/evidence/payment-alerts-firing.png" alt="Evidence report generated from Prometheus API showing 5xx and p95 payment alerts firing" width="900">
 
 <p><strong>Prometheus shows the 5xx request counter increasing from controlled sample-app calls.</strong></p>
 <img src="docs/observability/evidence/payment-5xx-metric.png" alt="Prometheus graph of payment-service requests labelled status 5xx" width="900">
@@ -784,6 +786,14 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80
 ```
 
 **Verified:** Grafana `/api/health` returned `database=ok`; its dashboard API returned `Payment Service Overview` with eight panels. Prometheus and Loki datasource health endpoints both returned `OK`. The Loki panel uses `{namespace="demo-app",container="payment-service"} | json`.
+
+<p><strong>Static dashboard data preview from the tracked Grafana JSON and live Prometheus/Loki queries; this is not a screenshot of Grafana's browser UI.</strong></p>
+<img src="docs/observability/evidence/grafana-payment-dashboard.png" alt="Static API-backed preview of the eight-panel payment-service dashboard and structured Loki logs" width="900">
+
+Grafana's render endpoint returned HTTP 500 in this local setup, so the
+image is explicitly labelled as a data preview rather than a browser
+capture. The dashboard itself was confirmed through the Grafana API and
+recreated from the Git-tracked JSON file above.
 
 | Panel | PromQL |
 |---|---|
