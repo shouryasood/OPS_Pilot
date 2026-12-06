@@ -23,7 +23,17 @@ async def main() -> None:
                 continue
             _, raw_job = item
             job = json.loads(raw_job)
-            logger.info("job_processed", job_id=job.get("id"), job_type=job.get("type"))
+            event = (
+                "investigation_task_received"
+                if job.get("type") == "investigate"
+                else "job_processed"
+            )
+            logger.info(
+                event,
+                job_id=job.get("id"),
+                incident_id=job.get("incident_id"),
+                job_type=job.get("type"),
+            )
     finally:
         await client.aclose()
 

@@ -8,8 +8,10 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.alertmanager import router as alertmanager_router
 from app.config import get_settings
 from app.database import check_database
 from app.incidents import router as incident_router
@@ -25,8 +27,8 @@ app = FastAPI(
     summary="Incident intake and investigation API for OpsPilot.",
     description=(
         "Backend API for receiving operational alerts and managing incident "
-        "investigations. The initial service exposes health endpoints and "
-        "request diagnostics, and persists incidents and incoming alerts."
+        "investigations. It exposes health endpoints, incident lifecycle APIs, "
+        "and a validated Alertmanager webhook that queues investigation tasks."
     ),
     version="0.1.0",
     contact={"name": "OpsPilot maintainers"},
@@ -42,6 +44,7 @@ app.add_middleware(
     expose_headers=["X-Request-ID"],
 )
 app.include_router(incident_router)
+app.include_router(alertmanager_router)
 
 
 @app.middleware("http")
@@ -103,6 +106,27 @@ async def http_exception_handler(
             "request_id": request_id or None,
         },
         headers=exc.headers,
+    )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_exception_handler(
+    request: Request, exc: SQLAlchemyError
+) -> JSONResponse:
+    request_id = request.headers.get("x-request-id", "")
+    logger.warning(
+        "database_request_failed",
+        request_id=request_id or None,
+        path=request.url.path,
+        error_type=type(exc).__name__,
+    )
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "Database temporarily unavailable",
+            "request_id": request_id or None,
+        },
+        headers={"Retry-After": "5"},
     )
 
 
