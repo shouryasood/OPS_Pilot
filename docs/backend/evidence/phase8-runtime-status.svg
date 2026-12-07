@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="690" viewBox="0 0 1200 690" role="img" aria-labelledby="title desc">
+  <title id="title">Phase 8 local runtime verification</title>
+  <desc id="desc">Verified local OpsPilot service endpoints and the implemented Claude investigation boundary. Live Claude API calls await an API credential.</desc>
+  <rect width="1200" height="690" rx="20" fill="#F5F7FB"/>
+  <rect width="1200" height="112" rx="20" fill="#1976D2"/>
+  <path d="M0 92h1200v20H0z" fill="#1976D2"/>
+  <text x="48" y="52" fill="#fff" font-family="Arial,sans-serif" font-size="30" font-weight="700">OpsPilot · Phase 8 runtime verification</text>
+  <text x="48" y="84" fill="#E3F2FD" font-family="Arial,sans-serif" font-size="16">2026-12-07 · Docker 29.9.3 · kind-opspilot · control plane + worker Ready</text>
+  <text x="48" y="151" fill="#263238" font-family="Arial,sans-serif" font-size="20" font-weight="700">Local services checked from PowerShell</text>
+  <g font-family="Arial,sans-serif" font-size="16">
+    <rect x="48" y="176" width="350" height="72" rx="12" fill="#E8EAF6" stroke="#3949AB"/>
+    <text x="68" y="204" fill="#283593" font-weight="700">OpsPilot API · :18080</text><text x="68" y="229" fill="#37474F">/health/ready → ready</text>
+    <rect x="425" y="176" width="350" height="72" rx="12" fill="#E8EAF6" stroke="#3949AB"/>
+    <text x="445" y="204" fill="#283593" font-weight="700">Payment Service · :8002</text><text x="445" y="229" fill="#37474F">/health → ok</text>
+    <rect x="802" y="176" width="350" height="72" rx="12" fill="#E8F5E9" stroke="#388E3C"/>
+    <text x="822" y="204" fill="#2E7D32" font-weight="700">PostgreSQL · :5433</text><text x="822" y="229" fill="#37474F">StatefulSet · Ready</text>
+    <rect x="48" y="266" width="350" height="72" rx="12" fill="#E8F5E9" stroke="#388E3C"/>
+    <text x="68" y="294" fill="#2E7D32" font-weight="700">Redis · :16379</text><text x="68" y="319" fill="#37474F">StatefulSet · Ready</text>
+    <rect x="425" y="266" width="350" height="72" rx="12" fill="#FFF3E0" stroke="#F57C00"/>
+    <text x="445" y="294" fill="#E65100" font-weight="700">Prometheus · :19091</text><text x="445" y="319" fill="#37474F">/-/ready → ready</text>
+    <rect x="802" y="266" width="350" height="72" rx="12" fill="#FFF3E0" stroke="#F57C00"/>
+    <text x="822" y="294" fill="#E65100" font-weight="700">Alertmanager · :9093</text><text x="822" y="319" fill="#37474F">/-/ready → OK</text>
+    <rect x="48" y="356" width="350" height="72" rx="12" fill="#FFF3E0" stroke="#F57C00"/>
+    <text x="68" y="384" fill="#E65100" font-weight="700">Grafana · :13000</text><text x="68" y="409" fill="#37474F">API health → ok · dashboard exists</text>
+    <rect x="425" y="356" width="350" height="72" rx="12" fill="#FFF3E0" stroke="#F57C00"/>
+    <text x="445" y="384" fill="#E65100" font-weight="700">Loki · :13100</text><text x="445" y="409" fill="#37474F">buildinfo → v3.7.11</text>
+    <rect x="802" y="356" width="350" height="72" rx="12" fill="#ECEFF1" stroke="#455A64"/>
+    <text x="822" y="384" fill="#37474F" font-weight="700">Backend worker</text><text x="822" y="409" fill="#37474F">Deployment · Ready · Redis queue</text>
+  </g>
+  <rect x="48" y="458" width="1104" height="157" rx="16" fill="#F3E5F5" stroke="#7B1FA2" stroke-width="2"/>
+  <text x="76" y="494" fill="#6A1B9A" font-family="Arial,sans-serif" font-size="20" font-weight="700">Claude investigation slice implemented</text>
+  <text x="76" y="528" fill="#37474F" font-family="Arial,sans-serif" font-size="16">Versioned prompt · fixed read-only PromQL/LogQL tools · evidence-linked report schema · 23 tests pass</text>
+  <text x="76" y="557" fill="#37474F" font-family="Arial,sans-serif" font-size="16">Live tool smoke: Prometheus 0 recent 5xx series; Loki returned 10 log streams for 10 minutes</text>
+  <rect x="76" y="576" width="1050" height="26" rx="8" fill="#FFEBEE"/>
+  <text x="88" y="595" fill="#B71C1C" font-family="Arial,sans-serif" font-size="14" font-weight="700">Live Claude API request not yet exercised: configure local Anthropic API access first; no credential is committed.</text>
+  <text x="48" y="656" fill="#607D8B" font-family="Arial,sans-serif" font-size="13">Evidence graphic generated from the documented live endpoint and Kubernetes checks; it is not a desktop/browser screenshot.</text>
+</svg>
