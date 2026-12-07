@@ -1774,8 +1774,14 @@ runbooks. Phase 8 Claude investigation is now in progress. Its bounded
 read-only workflow, schema validation, prompt versioning, cost guards, and
 mocked tests are implemented. A real provider-backed investigation remains
 pending local Anthropic API access; no API credential is committed.
+Use the [masked local credential setup helper](scripts/backend/configure-claude-secret.ps1)
+and follow the provider-verification steps in TODO.md after configuring it.
 
 ![Phase 8 live local service status and Claude integration boundary](docs/backend/evidence/phase8-runtime-status.svg)
+
+Phase 8 endpoint captures and fresh terminal verification are embedded in
+the [TODO.md evidence section](TODO.md#phase-8-endpoint-screenshots-and-execution-image),
+including the pretty-printed payment health and Loki build-info responses.
 
 See [TODO.md Phase 8](TODO.md#8-claude-integration) for implementation
 details, verification commands, local service links, and the provider setup

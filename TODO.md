@@ -1913,16 +1913,71 @@ Prometheus result envelope and Loki log streams. Repeat the unit suite with
 
 ![Phase 8 endpoint checks, read-only metrics/log smoke results, and safe Claude credential gate](docs/backend/evidence/phase8-runtime-status.svg)
 
-To complete the remaining provider-backed acceptance check, configure a
-valid local Kubernetes Secret named `claude-credentials` in namespace
-`opspilot` with key `api-key`, restart the worker, and enqueue a known
-failure incident. Keep the credential out of Git and shell transcripts.
-Then verify a `completed` investigation has evidence IDs, validated
-hypotheses, model/prompt versions, token counts, and estimated cost. Use
-the [API docs](http://127.0.0.1:18080/docs), [Grafana dashboard](http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1),
+#### Phase 8 endpoint screenshots and execution image
+
+The two supplied browser captures show the Loki build-info response and
+payment-service health response with Chrome's Pretty-print option enabled.
+They are stored as-is in the Phase 8 evidence folder. I did not control the
+desktop or take browser screenshots. The additional endpoint image below is
+generated from fresh terminal/API checks and is explicitly labeled as an
+evidence graphic.
+
+![Loki build-info JSON at the local gateway with Pretty-print enabled](docs/backend/evidence/phase8/loki-buildinfo-pretty.png)
+
+*Loki gateway returned version 3.7.11 at port 13100; the supplied capture shows JSON pretty-print enabled.*
+
+![Payment-service health JSON with Pretty-print enabled](docs/backend/evidence/phase8/payment-health-pretty.png)
+
+*Payment service health endpoint returned {"status":"ok"} at port 8002; the supplied capture shows JSON pretty-print enabled.*
+
+![Fresh terminal verification of the API, payment service, Prometheus, Alertmanager, Grafana, Loki, and backend workloads](docs/backend/evidence/phase8/live-endpoint-checks.svg)
+
+*Generated evidence graphic from fresh PowerShell endpoint requests and `kubectl get pods`; it is not a desktop/browser screenshot.*
+
+#### Live provider verification gate
+
+Checked on 2026-12-07: context `kind-opspilot`; API `/health/ready` is
+`ready`; the API and worker pods are `1/1 Running`; `/demo/fail` is enabled;
+and `payment-service-alerts` exists. `claude-credentials` is absent and the
+local worker credential environment variable is unset. No live request was
+made. The no-key queue smoke test above is not the live provider acceptance
+test.
+
+Run the masked local setup helper in PowerShell. It asks for the key without
+echoing it, applies a namespace-scoped Secret through stdin, and restarts
+only the investigation worker. It does not write the key into the repo or
+shell command history:
+
+~~~powershell
+.\\scripts\\backend\\configure-claude-secret.ps1
+kubectl get secret claude-credentials -n opspilot -o name
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+~~~
+
+After the helper confirms the worker is Ready, create a controlled 5xx
+incident so Alertmanager sends a real payment-service alert and the worker
+investigates its Prometheus/Loki evidence:
+
+~~~powershell
+1..30 | ForEach-Object { try { Invoke-WebRequest http://127.0.0.1:8002/demo/fail -UseBasicParsing | Out-Null } catch { } }
+Start-Sleep -Seconds 90
+Invoke-RestMethod 'http://127.0.0.1:19091/api/v1/query?query=ALERTS%7Balertname%3D%22PaymentServiceHigh5xxRate%22%2Calertstate%3D%22firing%22%7D'
+Invoke-RestMethod 'http://127.0.0.1:18080/api/v1/incidents?limit=10' | ConvertTo-Json -Depth 6
+~~~
+
+Use the incident ID created from that firing alert to inspect
+`GET /api/v1/incidents/{incident_id}/investigations` in Swagger. Record the
+completed status, evidence records and IDs, hypotheses, model/prompt
+versions, token counts, estimated cost, and worker audit log. Capture the
+Prometheus firing alert and completed investigation result after that run.
+The local [API docs](http://127.0.0.1:18080/docs), [Grafana dashboard](http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1),
 [Prometheus alerts](http://127.0.0.1:19091/alerts), and
-[Grafana Explore](http://127.0.0.1:13000/explore) while their port forwards
-remain running.
+[Grafana Explore](http://127.0.0.1:13000/explore) are reachable while their
+port forwards remain running.
+
+![Current Phase 8 provider credential gate: API and worker healthy, but no Claude key configured](docs/backend/evidence/phase8/claude-credential-gate.svg)
+
+*This generated evidence image records the actual missing-secret gate; it does not claim a live Claude run or represent a desktop screenshot.*
 
 # 9. MCP integrations
 

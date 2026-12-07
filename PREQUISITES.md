@@ -2,7 +2,7 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> Current project status (verified 2026-12-07): Docker and the two-node kind cluster were restored; payment-service, observability, failure scenarios, backend API, PostgreSQL, Redis, queue worker, incident domain, and Phase 7 alert intake are running. Phase 8 implements bounded Claude investigation orchestration with read-only Prometheus/Loki tools, strict evidence-linked output schemas, usage/cost tracking, and mocked provider tests. Ruff passed and pytest reported 23 passed. Live Anthropic execution remains pending a local API credential; never commit it. See [TODO.md](TODO.md#8-claude-integration) for implementation details, execution commands, and current status.
+> Current project status (verified 2026-12-07): Docker and the two-node kind cluster were restored; payment-service, observability, failure scenarios, backend API, PostgreSQL, Redis, queue worker, incident domain, and Phase 7 alert intake are running. Phase 8 implements bounded Claude investigation orchestration with read-only Prometheus/Loki tools, strict evidence-linked output schemas, usage/cost tracking, and mocked provider tests. Ruff passed and pytest reported 23 passed. The API and worker are healthy, but the `claude-credentials` Secret has not been configured; no live provider request was made. Use [the masked local secret helper](scripts/backend/configure-claude-secret.ps1), then follow [TODO.md Phase 8](TODO.md#8-claude-integration). Never commit the credential.
 
 ## Machine requirements
 
