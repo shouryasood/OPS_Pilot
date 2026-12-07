@@ -24,7 +24,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Namespace opspilot is not available. Start the
 $configKeys = @(
     'AI_PROVIDER','ANTHROPIC_MODEL','META_MODEL','AI_MAX_COST_USD',
     'ANTHROPIC_INPUT_USD_PER_MILLION_TOKENS','ANTHROPIC_OUTPUT_USD_PER_MILLION_TOKENS',
-    'META_INPUT_USD_PER_MILLION_TOKENS','META_OUTPUT_USD_PER_MILLION_TOKENS'
+    'META_INPUT_USD_PER_MILLION_TOKENS','META_OUTPUT_USD_PER_MILLION_TOKENS',
+    'MCP_GITHUB_OWNER','MCP_GITHUB_REPOSITORY','MCP_GITHUB_API'
 )
 $configArgs = @('create','configmap','opspilot-ai-config','-n','opspilot')
 foreach ($name in $configKeys) {
@@ -39,6 +40,9 @@ foreach ($name in $configKeys) {
             OPSPILOT_BACKEND_ANTHROPIC_OUTPUT_USD_PER_MILLION_TOKENS='20.0'
             OPSPILOT_BACKEND_META_INPUT_USD_PER_MILLION_TOKENS='1.25'
             OPSPILOT_BACKEND_META_OUTPUT_USD_PER_MILLION_TOKENS='4.25'
+            OPSPILOT_BACKEND_MCP_GITHUB_OWNER='shouryasood'
+            OPSPILOT_BACKEND_MCP_GITHUB_REPOSITORY='OPS_Pilot'
+            OPSPILOT_BACKEND_MCP_GITHUB_API='https://api.github.com'
         }
         if ($envName -ne "${prefix}AI_PROVIDER") { $value = $defaults[$envName] }
     }

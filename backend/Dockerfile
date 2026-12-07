@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY pyproject.toml ./
 COPY app ./app
+COPY mcp_servers ./mcp_servers
 RUN pip install --no-cache-dir . \
     && useradd --create-home --uid 10001 app
 

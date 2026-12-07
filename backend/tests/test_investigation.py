@@ -24,7 +24,9 @@ def test_tool_allowlist_accepts_only_bounded_arguments() -> None:
         == "http_5xx_rate"
     )
     assert (
-        validate_tool_input("search_logs", {"lookback_minutes": 30}).lookback_minutes
+        validate_tool_input(
+            "search_logs", {"namespace": "demo-app", "lookback_minutes": 30}
+        ).lookback_minutes
         == 30
     )
     with pytest.raises(ValidationError):
@@ -43,7 +45,9 @@ def test_tool_allowlist_accepts_only_bounded_arguments() -> None:
 
 def test_tool_limits_and_secret_redaction() -> None:
     with pytest.raises(ValidationError):
-        validate_tool_input("search_logs", {"lookback_minutes": 61})
+        validate_tool_input(
+            "search_logs", {"namespace": "demo-app", "lookback_minutes": 61}
+        )
     assert redact_untrusted_text("api_key=secret-value") == "api_key=[REDACTED]"
     assert len(redact_untrusted_text("x" * 100, limit=12)) == 12
 

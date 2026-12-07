@@ -15,12 +15,14 @@ proposes controlled remediation with human approval.**
 > Project status: active development. The local kind cluster, sample
 > payment service, Phase 4 observability stack, Phase 5 failure
 > simulations, Phase 6 backend/domain foundation, and Phase 7 Alertmanager
-> integration have been implemented and verified. A Prometheus-generated
+> integration, and the Phase 9 read-only MCP foundation have been implemented. A Prometheus-generated
 > payment alert created a durable incident and investigation, and repeated
 > webhook delivery was deduplicated. All 16 backend tests and Ruff passed.
-> Other capabilities described here remain target design unless explicitly
-> marked as implemented; architecture and acceptance criteria alone do not
-> show that a feature is working.
+> MCP stdio server discovery, bounded contracts, and reconnect behavior have
+> targeted test coverage. Live Kubernetes RBAC, external GitHub API access,
+> and provider-driven tool use still require local configuration and runtime
+> verification. Other capabilities described here remain target design unless
+> explicitly marked as implemented.
 ------------------------------------------------------------------------
 
 ## Table of contents
@@ -647,9 +649,12 @@ Example contract:
 }
 ```
 
-The example is a design contract, not a complete MCP implementation.
-Enforce the same policy in the backend even if an MCP server also
-validates inputs.
+The MCP servers and backend authorization path are implemented in
+`backend/mcp_servers/` and covered by local contract tests. Kubernetes access
+uses the dedicated read-only ServiceAccount defined in
+`infrastructure/rbac/mcp-readonly.yaml`; apply that manifest before enabling
+the worker's Kubernetes integration. These tests validate server startup and
+contracts, but do not replace live cluster authorization checks.
 
 ### 5.5 Claude tool-use loop
 
@@ -1010,6 +1015,15 @@ For local development, use MCP clients in the backend to connect to
 local MCP servers, such as STDIO processes. The backend owns identity,
 authorization, audit and tool lifecycle.
 
+The current implementation registers 11 read-only tools across three local
+stdio servers. Kubernetes access is restricted to four project namespaces;
+Prometheus queries use named query templates instead of arbitrary PromQL;
+Loki searches cap their time window and result size; GitHub metadata is
+restricted to the configured repository and GET requests. Outputs are
+bounded and redacted before evidence persistence. See [Phase 9 setup and
+verification in TODO.md](TODO.md#phase-9-setup-and-verification-powershell)
+for local commands and environment-dependent checks.
+
 ``` mermaid
 flowchart LR
     API[FastAPI / Orchestrator]
@@ -1218,10 +1232,12 @@ opspilot-ai-sre-platform/
 ├── frontend/
 │   ├── package.json
 │   └── src/
-├── mcp-servers/
-│   ├── kubernetes/
-│   ├── observability/
-│   └── deployment/
+├── backend/mcp_servers/
+│   ├── kubernetes/server.py
+│   ├── observability/server.py
+│   ├── deployment/server.py
+│   ├── client_manager.py
+│   └── policy.py
 ├── infrastructure/
 │   ├── kind/
 │   ├── helm/

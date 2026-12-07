@@ -10,6 +10,15 @@ app/main.py
 app/models.py
 app/queue.py
 app/worker.py
+mcp_servers/__init__.py
+mcp_servers/client_manager.py
+mcp_servers/policy.py
+mcp_servers/deployment/__init__.py
+mcp_servers/deployment/server.py
+mcp_servers/kubernetes/__init__.py
+mcp_servers/kubernetes/server.py
+mcp_servers/observability/__init__.py
+mcp_servers/observability/server.py
 opspilot_backend.egg-info/PKG-INFO
 opspilot_backend.egg-info/SOURCES.txt
 opspilot_backend.egg-info/dependency_links.txt

@@ -43,6 +43,13 @@ class Settings(BaseSettings):
         "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090"
     )
     loki_url: str = "http://loki-gateway.monitoring.svc.cluster.local"
+    mcp_server_start_timeout_seconds: int = Field(default=30, ge=2, le=30)
+    mcp_tool_timeout_seconds: int = Field(default=7, ge=1, le=30)
+    mcp_max_result_bytes: int = Field(default=32768, ge=1024, le=131072)
+    mcp_github_owner: str = "shouryasood"
+    mcp_github_repository: str = "OPS_Pilot"
+    mcp_github_token: str | None = Field(default=None, repr=False)
+    mcp_github_api: str = "https://api.github.com"
 
     @field_validator("app_name", "environment")
     @classmethod

@@ -2,7 +2,7 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> Current project status (verified 2026-12-07; provider configuration updated 2026-12-08): Phase 8 supports either Meta Model API or Anthropic Claude with provider-specific keys/models, provider-specific cost estimates, and a local Kubernetes credential helper. No live provider request has been made. The previously exposed Meta credential was cleared from `.env.example` and local `.env`; revoke it and create a replacement before use. See [TODO.md Phase 8](TODO.md#8-claude-integration).
+> Current project status: Phase 8 supports either Meta Model API or Anthropic Claude with provider-specific keys/models, provider-specific cost estimates, and a local Kubernetes credential helper. Phase 9 adds local read-only MCP servers for Kubernetes, observability, and configured GitHub metadata. Live provider requests, live MCP authorization against the cluster, and optional GitHub token validation require local credentials/runtime verification. The previously exposed Meta credential was cleared from `.env.example` and local `.env`; revoke it and create a replacement before use. See [TODO.md Phase 8](TODO.md#8-claude-integration) and [Phase 9](TODO.md#9-mcp-integrations).
 
 Meta Model API uses pay-as-you-go billing; free credits are account-specific. Verify pricing and contributor-mode data-use terms in the [official Meta docs](https://dev.meta.ai/docs/pricing-rate-limits). Claude API access is separately billed; see the [Anthropic API key guide](https://platform.claude.com/docs/en/get-api-key).
 
@@ -27,6 +27,7 @@ Docker Desktop currently requires WSL 2.1.5 or later and at least 8 GB RAM on Wi
 | Helm | Install Prometheus, Grafana, Alertmanager, Loki, and Alloy |
 | Python 3.12+ | FastAPI payment sample |
 | Python 3.12+ with `venv` and `pip` | Backend development and API tests |
+| Backend MCP dependencies | Installed from `backend/pyproject.toml` for Kubernetes, Prometheus/Loki, and GitHub read-only integrations |
 
 Tool availability depends on the workstation and may change. Run the verification commands below in the same Windows/WSL environment that you use for the project; do not rely on an old tool inventory. Python 3.14 satisfies the README’s >=3.12 requirement; use Python 3.12 if a chosen dependency does not support 3.14.
 
@@ -141,12 +142,17 @@ To run the API locally, set the working directory to `backend` and run `python -
 | Tool / account | Needed when |
 |---|---|
 | Node.js LTS and npm | React frontend |
-| Anthropic API account/key | Claude integration |
+| Meta Model API or Anthropic API account/key | Provider-selectable incident investigation |
+| Fine-grained GitHub token with read-only Actions and Contents access | Optional for private-repository metadata or increased API limits |
 | GitHub CLI | Optional GitHub administration |
 | Trivy | Image scanning |
 | kubeconform / Checkov | Kubernetes and IaC validation |
 
-Create an Anthropic API key only for the Claude phase. Keep it in a local ignored .env file or secret store; never commit it. Redact sensitive incident evidence before sending it to Claude’s external API.
+Choose Meta or Anthropic in local provider configuration. Keep the selected API key in ignored `.env` or a secret store; never commit it. Redact sensitive incident evidence before sending it to the selected provider’s external API. The GitHub token is optional and must remain read-only; setup instructions are in [TODO.md Phase 9](TODO.md#phase-9-setup-and-verification-powershell).
+
+## MCP integrations
+
+The Kubernetes, observability, and deployment MCP servers run as local stdio child processes launched by the backend. Their Python dependencies install with `backend/pyproject.toml`; no global MCP executable is required. For cluster use, apply `infrastructure/rbac/mcp-readonly.yaml` before rolling out the worker so its dedicated ServiceAccount receives read-only access only to the project namespaces and node health. Run the MCP contract suite with `backend\.venv\Scripts\pytest.exe backend\tests\test_mcp_contracts.py -q`. See the Phase 9 section in [TODO.md](TODO.md#9-mcp-integrations) for build, rollout, optional GitHub token, and evidence details.
 
 ## Starter directories
 

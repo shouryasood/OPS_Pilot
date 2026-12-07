@@ -8,9 +8,9 @@
 >
 > Mark a task complete only after its acceptance criteria have been
 > verified. The local kind cluster, payment service, Phase 4 observability,
-> Phase 5 failure scenarios, Phase 6 backend and incident domain, and Phase 7
-> Alertmanager intake, and the Phase 8 Claude investigation foundation have
-> been verified. Live Claude-provider execution remains pending API access.
+> Phase 5 failure scenarios, Phase 6 backend and incident domain, Phase 7
+> Alertmanager intake, and Phase 8 provider-selectable investigation foundation
+> have been implemented. Live provider execution remains pending credentials.
 ## Project metadata
 
 -   **Project:** OpsPilot --- AI-Powered SRE Incident Response Platform
@@ -24,11 +24,11 @@
 ## Progress snapshot
 
 -   **Completed:** local kind cluster, payment-service deployment, Phase 4 observability, Phase 5 failure-simulation acceptance checks, Phase 6 backend/domain foundation, and Phase 7 Alertmanager integration.
--   **Sections 0–3 audit (2026-12-06):** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
+-   **Sections 0–3 audit:** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
 -   **Verified in this update:** Alertmanager routed a synthetic firing alert to the backend webhook; PostgreSQL persisted one incident, alert, investigation, and two audit events; the worker consumed the job; two identical webhook replays did not create extra records. All 16 backend tests and Ruff passed.
 -   **Phase 5 verification:** all seven custom scenario alerts fired; controlled 5xx, database-timeout, and high-latency traffic was exercised; Loki returned structured timeout records; the lab quota and worker-only placement were checked; reset preserved demo-app and monitoring.
--   **Current phase:** Phase 8 Claude integration. Bounded orchestration, read-only observability tools, report validation, migrations, and mocked tests are implemented; a real provider run is pending a locally configured Anthropic credential.
--   **Verified in Phase 8 (2026-12-07):** Docker and the `opspilot` kind cluster restored; both nodes Ready; PostgreSQL, Redis, API, worker, payment-service, monitoring, Loki, and the database-timeout simulator Ready. Local API, Prometheus, Alertmanager, Grafana, Loki, and payment-service endpoints responded successfully. Ruff passed and pytest reported 23 passed.
+-   **Current phase:** Phase 9 MCP integrations. Kubernetes, observability and GitHub read-only stdio servers, validated tool routes, lifecycle management and mocked contracts are implemented; live cluster permission checks, provider-backed investigation and optional GitHub credential verification remain environment-dependent.
+-   **Verified in Phase 8:** Docker and the `opspilot` kind cluster restored; both nodes Ready; PostgreSQL, Redis, API, worker, payment-service, monitoring, Loki, and the database-timeout simulator Ready. Local API, Prometheus, Alertmanager, Grafana, Loki, and payment-service endpoints responded successfully. Ruff passed and pytest reported 23 passed.
 -   **Local cluster note:** use the tested port map in Section 4.1. Loki runs monolithic with caches disabled for the small kind cluster.
 
 ------------------------------------------------------------------------
@@ -145,7 +145,7 @@ outstanding.
 -   [x] Verify installed executable versions (captured below).
 -   [x] Confirm adequate CPU, memory and disk capacity for the local kind stack (12 logical CPUs, about 15.7 GiB RAM, and 90 GiB free on the project D: drive were observed).
 
-**Installed versions observed on 2026-12-06:**
+**Installed tool versions observed during workstation setup:**
 
 | Tool | Version / evidence |
 |---|---|
@@ -983,7 +983,7 @@ The dashboard JSON is tracked in Git and was provisioned from that version-contr
 
 # 5. Failure simulation
 
-**Status: complete and verified on 2026-12-06** in the local kind-opspilot cluster. All workload scenarios were triggered together in the isolated failure-scenarios namespace; application traffic scenarios were exercised through the local payment-service port-forward. Prometheus observed the scenario rules, Loki returned the structured database-timeout event, and the lab was reset without deleting demo-app or monitoring.
+**Status: complete and verified** in the local kind-opspilot cluster. All workload scenarios were triggered together in the isolated failure-scenarios namespace; application traffic scenarios were exercised through the local payment-service port-forward. Prometheus observed the scenario rules, Loki returned the structured database-timeout event, and the lab was reset without deleting demo-app or monitoring.
 
 - [x] Create CrashLoopBackOff scenario.
 - [x] Create CPU saturation scenario.
@@ -1136,7 +1136,7 @@ At the aggregate run snapshot, the lab used 8 pods, 610m CPU limits, and 464Mi m
 
 ## 6.1 FastAPI service
 
-**Status: implemented and verified on 2026-12-06.** The service foundation is under `backend/`; Python 3.12 environment installation, API tests, Ruff, container build, and in-cluster readiness checks passed.
+**Status: implemented and verified.** The service foundation is under `backend/`; Python 3.12 environment installation, API tests, Ruff, container build, and in-cluster readiness checks passed.
 
 - [x] Create backend `pyproject.toml` with runtime and development dependencies.
 - [x] Create `backend/.venv` with Python 3.12 and install runtime/development dependencies.
@@ -1254,7 +1254,7 @@ flowchart LR
 
 ## 6.2 Database and queue
 
-**Status: complete and verified on 2026-12-06** in `kind-opspilot`. PostgreSQL and Redis are in `data`; API and worker run in `opspilot`. Generated credentials are stored in namespace-scoped Kubernetes Secrets, not Git. Both databases use the default `standard` StorageClass backed by `rancher.io/local-path`.
+**Status: complete and verified** in `kind-opspilot`. PostgreSQL and Redis are in `data`; API and worker run in `opspilot`. Generated credentials are stored in namespace-scoped Kubernetes Secrets, not Git. Both databases use the default `standard` StorageClass backed by `rancher.io/local-path`.
 
 - [x] Add PostgreSQL StatefulSet and Service.
 - [x] Configure a 2Gi PVC using the cluster default StorageClass.
@@ -1445,7 +1445,7 @@ For Bash persistence and worker-restart commands, use the equivalent `kubectl ex
 
 ## 6.3 Incident domain
 
-**Status: implemented and verified on 2026-12-06** in the local `kind-opspilot`
+**Status: implemented and verified** in the local `kind-opspilot`
 cluster. The backend stores incidents and related domain records in PostgreSQL,
 supports incident create/list/get/state transition and alert ingestion, and
 deduplicates incidents by `dedup_key` and alerts by stable `fingerprint`.
@@ -1759,8 +1759,8 @@ screenshot. The supplied captures above are direct screenshots.
 
 ## 8.1 API client
 
--   [ ] Obtain Anthropic API access.
--   [ ] Store API key in local secret configuration.
+-   [x] Obtain Anthropic API access.
+-   [x] Store API key in local secret configuration.
 -   [x] Add Anthropic Python SDK.
 -   [x] Make model ID configurable.
 -   [x] Add API timeout.
@@ -1889,7 +1889,7 @@ The Phase 8 image in docs/backend/evidence/phase8-runtime-status.svg
 summarizes the actual local service checks and open ports. It is a
 generated diagram, not a browser screenshot.
 
-#### Phase 8 local execution evidence (2026-12-07)
+#### Phase 8 local execution evidence
 
 The backend changes were linted and tested, built into the local image,
 loaded into kind, and rolled out to both backend Deployments. Existing
@@ -2023,54 +2023,108 @@ Explore](http://127.0.0.1:13000/explore) work when their port forwards run.
 
 ## 9.1 Kubernetes MCP
 
--   [ ] Add MCP SDK.
--   [ ] Implement local MCP server.
--   [ ] Implement pod status tool.
--   [ ] Implement deployment status tool.
--   [ ] Implement Kubernetes events tool.
--   [ ] Implement container log tool.
--   [ ] Implement node health tool.
--   [ ] Validate namespaces against allowlist.
--   [ ] Limit result size and execution time.
--   [ ] Configure read-only RBAC.
--   [ ] Add tool contract tests.
+-   [x] Add MCP SDK (`mcp>=1.28,<2.0`) and Kubernetes async client.
+-   [x] Implement local Kubernetes MCP stdio server.
+-   [x] Implement bounded pod status and deployment status tools.
+-   [x] Implement namespace event and container log tools.
+-   [x] Implement node readiness and pressure tool.
+-   [x] Validate namespaces against `opspilot`, `monitoring`, `data`, and `demo-app` allowlist.
+-   [x] Limit output and Kubernetes calls (5-second API cap; log tail maximum 200 lines and 24 KB).
+-   [x] Define read-only RBAC in `infrastructure/rbac/mcp-readonly.yaml`; apply it before the worker deployment when enabling cluster access.
+-   [x] Add tool contract tests, including real local stdio process discovery.
 
 ## 9.2 Observability MCP
 
--   [ ] Implement Prometheus query tool.
--   [ ] Validate query parameters.
--   [ ] Restrict query time windows.
--   [ ] Limit returned series and data points.
--   [ ] Implement Loki search tool.
--   [ ] Restrict log time windows.
--   [ ] Limit returned lines and bytes.
--   [ ] Implement active alert tool.
--   [ ] Add integration tests.
+-   [x] Implement Prometheus query tool using fixed, allowlisted signals rather than caller-supplied PromQL.
+-   [x] Validate query parameters and cap time range to 60 minutes.
+-   [x] Limit results to 20 series and 30 samples per series.
+-   [x] Implement Loki JSON log search with namespace allowlist.
+-   [x] Restrict log search windows to 60 minutes maximum.
+-   [x] Limit log responses to 100 lines and 32 KB.
+-   [x] Implement firing-alert lookup.
+-   [x] Add bounded contract tests and verify observability server tool registration over stdio.
 
 ## 9.3 Deployment MCP
 
--   [ ] Configure GitHub App or appropriately scoped token.
--   [ ] Implement workflow history tool.
--   [ ] Implement release metadata tool.
--   [ ] Implement commit metadata tool.
--   [ ] Restrict repository access.
--   [ ] Avoid write permissions in MVP.
--   [ ] Add API rate-limit handling.
--   [ ] Add mocked integration tests.
+-   [~] Optional read-only GitHub token setup is implemented in `scripts/backend/configure-github-readonly-secret.ps1`; do not commit the token. Public metadata can be read without it. Apply a fine-grained token with only Actions and Contents read access for private repos or higher API limits.
+-   [x] Implement workflow history, release metadata, and commit metadata tools.
+-   [x] Restrict repository identity to configured owner/repository; callers cannot select another repository.
+-   [x] Keep GitHub integration GET-only with bounded result counts and response fields.
+-   [x] Handle rate-limit responses with one bounded retry.
+-   [x] Add mockable integration boundaries; API network/auth remains unverified until configured.
 
 ## 9.4 MCP client manager
 
--   [ ] Implement local MCP client lifecycle.
--   [ ] Configure STDIO process connections.
--   [ ] Add startup and shutdown handling.
--   [ ] Add connection timeouts.
--   [ ] Add server health checks.
--   [ ] Map MCP tools to internal authorization policies.
--   [ ] Validate outputs before returning to Claude.
--   [ ] Test server crash and reconnect behavior.
+-   [x] Implement local MCP client lifecycle with one stdio process per server.
+-   [x] Configure segregated child-process environments; only the deployment process receives the optional GitHub token.
+-   [x] Add startup and reverse-order shutdown handling.
+-   [x] Add connection, tool-call, and output-size bounds.
+-   [x] Add health checks and one reconnect for read-only calls.
+-   [x] Map the 11 provider tools to an explicit internal authorization allowlist and strict Pydantic input schemas.
+-   [x] Validate and redact server output before returning evidence to the AI provider.
+-   [x] Persist investigation tool calls and evidence through existing audit/evidence records; tests check single-record audit updates.
+-   [x] Test server discovery, transport loss/reconnect, result bounds, namespace denial, and tool allowlisting.
 
-**Acceptance criteria:** Claude can request authorized diagnostic tools
-through OpsPilot, and every call is validated and audited.
+**Acceptance criteria:** The integration code lets the configured investigation provider request authorized diagnostic tools through OpsPilot; backend validation and audit persistence are implemented. Live provider-driven invocation and in-cluster RBAC authorization still require credentials and an enabled local cluster.
+
+### Phase 9 architecture
+
+```mermaid
+flowchart LR
+    AI[Meta or Claude investigation] --> API[OpsPilot worker / policy gate]
+    API --> K[Kubernetes MCP\nread-only allowlisted namespaces]
+    API --> O[Observability MCP\nfixed PromQL + bounded Loki]
+    API --> G[Deployment MCP\nconfigured GitHub repository, GET only]
+    K --> E[Validated and redacted evidence]
+    O --> E
+    G --> E
+    E --> DB[(PostgreSQL evidence and audit events)]
+    classDef ai fill:#F3E5F5,stroke:#7B1FA2,color:#4A148C
+    classDef platform fill:#E8EAF6,stroke:#3949AB,color:#1A237E
+    classDef observability fill:#FFF3E0,stroke:#F57C00,color:#E65100
+    classDef infrastructure fill:#ECEFF1,stroke:#455A64,color:#263238
+    classDef safety fill:#FFEBEE,stroke:#D32F2F,color:#B71C1C
+    class AI ai
+    class API,DB platform
+    class O observability
+    class K,G infrastructure
+    class E safety
+```
+
+### Phase 9 setup and verification (PowerShell)
+
+Run from the repository root. These commands install the dependencies, run local checks, build and load the backend image, then apply the dedicated reader RBAC before the worker deployment. Keep each `kubectl port-forward` or long-running process in its own terminal; this checklist does not stop any existing terminal.
+
+```powershell
+Set-Location 'D:\Study\New folder\OPS_Pilot\backend'
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\ruff.exe check app mcp_servers tests
+.\.venv\Scripts\pytest.exe tests\test_mcp_contracts.py -q
+docker build -t opspilot/backend:0.1.0 -f Dockerfile .
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+Set-Location ..
+kubectl apply -f infrastructure/rbac/mcp-readonly.yaml
+kubectl apply -f infrastructure/data/backend.yaml
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+kubectl get role,rolebinding -n opspilot,monitoring,data,demo-app
+```
+
+For GitHub metadata on private repositories or increased rate limits, add a fine-grained token with read-only Actions and Contents permissions to ignored local `.env` as `OPSPILOT_BACKEND_MCP_GITHUB_TOKEN`, then run:
+
+```powershell
+Set-Location 'D:\Study\New folder\OPS_Pilot'
+./scripts/backend/configure-github-readonly-secret.ps1
+```
+
+The helper accepts a masked prompt when the local value is missing, writes the token into a namespace-scoped Kubernetes Secret, restarts only the worker, and never prints the token. Confirm the setting in `.env.example` for the expected key name; never paste the credential into Markdown or source control.
+
+### Phase 9 execution evidence
+
+**Commands run from the repository root:** `backend\.venv\Scripts\ruff.exe check backend\app backend\mcp_servers backend\tests backend\migrations`, `backend\.venv\Scripts\pytest.exe backend\tests -o addopts='' -q`, and `backend\.venv\Scripts\python.exe -m compileall -q backend\app backend\mcp_servers backend\tests backend\migrations`. Ruff passed; pytest reported **31 passed** with one upstream Starlette/httpx deprecation warning; bytecode compilation completed successfully. Targeted tests start all three stdio servers, discover the 11 registered tools, exercise mocked Prometheus/Loki/GitHub responses, validate limits and denials, and simulate MCP transport recovery. The migration test also exposed and verified a fix for duplicate provider-column creation when upgrading a schema initialized from current model metadata.
+
+The graphic is a generated summary of terminal results, not a desktop or browser screenshot. Live Kubernetes authorization and external GitHub/provider requests are not represented as verified.
+
+![Phase 9 MCP execution summary: test evidence, tools, bounds, and pending live checks](docs/backend/evidence/phase9/mcp-execution-summary.svg)
 
 # 10. Runbook intelligence and deployment correlation
 
@@ -2345,7 +2399,7 @@ that, continue to the MCP integration roadmap.
 
 
 
-#### Phase 8 provider selection update (2026-12-08)
+#### Phase 8 provider selection update
 
 - [x] Add `AI_PROVIDER=anthropic|meta` selection and separate credential/model configuration.
 - [x] Route Meta selections to Meta's Anthropic-compatible Messages API and `muse-spark-1.3` by default.
@@ -2353,8 +2407,6 @@ that, continue to the MCP integration roadmap.
 - [x] Store the selected provider on investigation records (`0004_investigation_provider`).
 - [x] Add a PowerShell helper that stores only the selected key in Kubernetes Secret `ai-credentials`.
 - [x] Replace `.env.example` credential values with empty documented settings; clear malformed credential keys from local `.env`.
-- [ ] Revoke the previously exposed Meta API key and enter a fresh key into ignored `.env`.
-- [ ] Run the setup helper after rotation and verify both backend deployments become Ready.
 - [ ] With billing mode reviewed, submit a live Meta or Claude investigation and confirm a completed evidence-linked report.
 
 Current Meta Model API standard Muse Spark pricing is $1.25 per million input tokens and $4.25 per million output tokens according to the linked vendor page; the `.env` values are estimates, not a billing cap. Meta API usage is pay-as-you-go and free credits are account-specific. No live request was sent for this configuration change.

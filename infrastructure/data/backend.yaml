@@ -69,7 +69,8 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: opspilot-worker, environment: local}
     spec:
-      automountServiceAccountToken: false
+      serviceAccountName: opspilot-mcp-reader
+      automountServiceAccountToken: true
       containers:
         - name: worker
           image: opspilot/backend:0.1.0
@@ -86,12 +87,14 @@ spec:
             - {name: OPSPILOT_BACKEND_DATABASE_MAX_OVERFLOW, value: "2"}
             - {name: OPSPILOT_BACKEND_ANTHROPIC_API_KEY, valueFrom: {secretKeyRef: {name: ai-credentials, key: api-key, optional: true}}}
             - {name: OPSPILOT_BACKEND_META_API_KEY, valueFrom: {secretKeyRef: {name: ai-credentials, key: api-key, optional: true}}}
+            - {name: OPSPILOT_BACKEND_MCP_GITHUB_TOKEN, valueFrom: {secretKeyRef: {name: github-readonly-credentials, key: token, optional: true}}}
             - {name: OPSPILOT_BACKEND_PROMETHEUS_URL, value: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090"}
             - {name: OPSPILOT_BACKEND_LOKI_URL, value: "http://loki-gateway.monitoring.svc.cluster.local"}
+            - {name: OPSPILOT_BACKEND_MCP_SERVER_START_TIMEOUT_SECONDS, value: "30"}
             - {name: OPSPILOT_BACKEND_LOG_LEVEL, value: INFO}
           resources:
-            requests: {cpu: 50m, memory: 64Mi}
-            limits: {cpu: 250m, memory: 256Mi}
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: 1000m, memory: 1024Mi}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: ["ALL"]}
