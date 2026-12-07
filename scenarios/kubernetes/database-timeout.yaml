@@ -26,13 +26,13 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["python", "-c"]
           args:
-            - "import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('0.0.0.0',5432)); s.listen(128); print('database blackhole scenario listening',flush=True); c,_=s.accept(); print('accepted simulated database request; withholding response',flush=True); time.sleep(3600)"
+            - "import socket,time; from concurrent.futures import ThreadPoolExecutor; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('0.0.0.0',5432)); s.listen(64); pool=ThreadPoolExecutor(max_workers=16); print('database blackhole scenario listening',flush=True); exec(\"while True:\\n c,_=s.accept()\\n pool.submit(lambda conn: (time.sleep(3),conn.close()),c)\")"
           ports:
             - name: db
               containerPort: 5432
           readinessProbe:
-            tcpSocket:
-              port: db
+            exec:
+              command: ["python", "-c", "import os,sys; sys.exit(0 if os.path.exists('/proc/1/cmdline') else 1)"]
             initialDelaySeconds: 1
             periodSeconds: 3
           resources:

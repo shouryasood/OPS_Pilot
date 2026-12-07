@@ -2,7 +2,7 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> Current project status (verified 2026-12-06): the kind cluster, payment-service, observability stack, failure scenarios, backend API, PostgreSQL, Redis, queue worker, 6.3 incident domain, and Phase 7 Alertmanager integration have been exercised. All 16 backend tests and Ruff passed. A Prometheus-generated payment alert reached the in-cluster webhook, produced one matching incident and investigation, and was replayed twice without duplicate records. Alembic revision 0002, API readiness, incident lifecycle, worker restart, and PostgreSQL PVC persistence checks passed. See [TODO.md](TODO.md#62-database-and-queue), [TODO.md](TODO.md#63-incident-domain), and [TODO.md](TODO.md#7-alertmanager-integration) for commands and results. Keep local credentials out of Git.
+> Current project status (verified 2026-12-07): Docker and the two-node kind cluster were restored; payment-service, observability, failure scenarios, backend API, PostgreSQL, Redis, queue worker, incident domain, and Phase 7 alert intake are running. Phase 8 implements bounded Claude investigation orchestration with read-only Prometheus/Loki tools, strict evidence-linked output schemas, usage/cost tracking, and mocked provider tests. Ruff passed and pytest reported 23 passed. Live Anthropic execution remains pending a local API credential; never commit it. See [TODO.md](TODO.md#8-claude-integration) for implementation details, execution commands, and current status.
 
 ## Machine requirements
 

@@ -1727,7 +1727,7 @@ are in TODO.md. The live results and generated execution evidence are in
 <tr style="background-color:#FFF3E0;"><td>Prometheus</td><td>19091</td><td><code>monitoring/...prometheus:9090</code></td><td><a href="http://127.0.0.1:19091/alerts">Alerts</a> · <a href="http://127.0.0.1:19091/targets">Targets</a></td></tr>
 <tr style="background-color:#FFF3E0;"><td>Alertmanager</td><td>9093</td><td><code>monitoring/...alertmanager:9093</code></td><td><a href="http://127.0.0.1:9093">Open Alertmanager</a></td></tr>
 <tr style="background-color:#FFF3E0;"><td>Grafana</td><td>13000</td><td><code>monitoring/...grafana:80</code></td><td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Dashboard</a> · <a href="http://127.0.0.1:13000/explore">Explore</a></td></tr>
-<tr style="background-color:#FFF3E0;"><td>Loki gateway</td><td>13100</td><td><code>monitoring/loki-gateway:80</code></td><td><a href="http://127.0.0.1:13100/ready">Readiness</a></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Loki gateway</td><td>13100</td><td><code>monitoring/loki-gateway:80</code></td><td><a href="http://127.0.0.1:13100/loki/api/v1/status/buildinfo">Build info</a></td></tr>
 <tr style="background-color:#E8F5E9;"><td>PostgreSQL</td><td>5433</td><td><code>data/postgresql:5432</code></td><td>Database client · <code>opspilot</code></td></tr>
 <tr style="background-color:#E8F5E9;"><td>Redis</td><td>16379</td><td><code>data/redis:6379</code></td><td>Redis client · authentication required</td></tr>
 </tbody>
@@ -1768,9 +1768,18 @@ Phase 4 evidence screenshots and reproduction commands are recorded in
 the in-cluster OpsPilot backend; use the Alertmanager link above while its
 port-forward is running.
 
-Phase 4–7 acceptance evidence, chart versions, values files, reproduction
+Phase 4–8 execution evidence, chart versions, values files, reproduction
 commands, and service links are recorded in TODO.md and the corresponding
-runbooks. The next planned milestone is Section 8, Claude integration.
+runbooks. Phase 8 Claude investigation is now in progress. Its bounded
+read-only workflow, schema validation, prompt versioning, cost guards, and
+mocked tests are implemented. A real provider-backed investigation remains
+pending local Anthropic API access; no API credential is committed.
+
+![Phase 8 live local service status and Claude integration boundary](docs/backend/evidence/phase8-runtime-status.svg)
+
+See [TODO.md Phase 8](TODO.md#8-claude-integration) for implementation
+details, verification commands, local service links, and the provider setup
+steps. The live ports are listed in the local port-forward table above.
 
 Deployments and `make` targets should be documented as they become
 implemented. Do not assume a command works merely because it appears in

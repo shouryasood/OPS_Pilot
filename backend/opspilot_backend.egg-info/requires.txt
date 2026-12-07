@@ -6,6 +6,8 @@ SQLAlchemy[asyncio]<3.0,>=2.0.36
 asyncpg<1.0,>=0.30
 alembic<2.0,>=1.14
 redis<7.0,>=5.2
+anthropic<1.0,>=0.75
+httpx<1.0,>=0.27
 
 [dev]
 aiosqlite<1.0,>=0.20

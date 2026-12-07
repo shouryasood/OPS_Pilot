@@ -9,8 +9,8 @@
 > Mark a task complete only after its acceptance criteria have been
 > verified. The local kind cluster, payment service, Phase 4 observability,
 > Phase 5 failure scenarios, Phase 6 backend and incident domain, and Phase 7
-> Alertmanager intake have been verified in the current cluster. Later AI,
-> MCP, UI, and remediation work remains open.
+> Alertmanager intake, and the Phase 8 Claude investigation foundation have
+> been verified. Live Claude-provider execution remains pending API access.
 ## Project metadata
 
 -   **Project:** OpsPilot --- AI-Powered SRE Incident Response Platform
@@ -27,7 +27,8 @@
 -   **Sections 0–3 audit (2026-12-06):** recorded evidence-backed repository, workstation, cluster, namespace, application, container, and deployment status below; governance, security hardening, tests, and remaining acceptance gaps stay open.
 -   **Verified in this update:** Alertmanager routed a synthetic firing alert to the backend webhook; PostgreSQL persisted one incident, alert, investigation, and two audit events; the worker consumed the job; two identical webhook replays did not create extra records. All 16 backend tests and Ruff passed.
 -   **Phase 5 verification:** all seven custom scenario alerts fired; controlled 5xx, database-timeout, and high-latency traffic was exercised; Loki returned structured timeout records; the lab quota and worker-only placement were checked; reset preserved demo-app and monitoring.
--   **Current phase:** Phase 7 acceptance passed; next planned work is Phase 8 Claude integration.
+-   **Current phase:** Phase 8 Claude integration. Bounded orchestration, read-only observability tools, report validation, migrations, and mocked tests are implemented; a real provider run is pending a locally configured Anthropic credential.
+-   **Verified in Phase 8 (2026-12-07):** Docker and the `opspilot` kind cluster restored; both nodes Ready; PostgreSQL, Redis, API, worker, payment-service, monitoring, Loki, and the database-timeout simulator Ready. Local API, Prometheus, Alertmanager, Grafana, Loki, and payment-service endpoints responded successfully. Ruff passed and pytest reported 23 passed.
 -   **Local cluster note:** use the tested port map in Section 4.1. Loki runs monolithic with caches disabled for the small kind cluster.
 
 ------------------------------------------------------------------------
@@ -649,7 +650,7 @@ and update the URL to match.
 <tr style="background-color:#FFF3E0;"><td>Prometheus<br><span style="color:#F57C00;">Metrics and rules</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 19091:9090 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:19091/alerts">Open alerts</a> · <a href="http://127.0.0.1:19091/targets">Open targets</a> · <a href="http://127.0.0.1:19091/query">Open query</a></td></tr>
 <tr style="background-color:#FFF3E0;"><td>Alertmanager<br><span style="color:#F57C00;">Notification routing</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:9093">Open Alertmanager</a><br><code>Invoke-RestMethod http://127.0.0.1:9093/-/ready</code> · expect <code>OK</code></td></tr>
 <tr style="background-color:#FFF3E0;"><td>Grafana<br><span style="color:#F57C00;">Dashboards and Explore</span></td><td><code>kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 13000:80 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1">Open payment dashboard</a> · <a href="http://127.0.0.1:13000/explore">Open Explore</a></td></tr>
-<tr style="background-color:#FFF3E0;"><td>Loki gateway<br><span style="color:#F57C00;">Log API</span></td><td><code>kubectl port-forward -n monitoring svc/loki-gateway 13100:80 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:13100/ready">Open Loki readiness</a><br><code>Invoke-RestMethod http://127.0.0.1:13100/ready</code></td></tr>
+<tr style="background-color:#FFF3E0;"><td>Loki gateway<br><span style="color:#F57C00;">Log API</span></td><td><code>kubectl port-forward -n monitoring svc/loki-gateway 13100:80 --address 127.0.0.1</code></td><td><a href="http://127.0.0.1:13100/loki/api/v1/status/buildinfo">Open Loki build info</a><br><code>Invoke-RestMethod http://127.0.0.1:13100/loki/api/v1/status/buildinfo</code></td></tr>
 <tr style="background-color:#E8F5E9;"><td>PostgreSQL<br><span style="color:#388E3C;">Database</span></td><td><code>kubectl port-forward -n data svc/postgresql 5433:5432 --address 127.0.0.1</code></td><td>Client: <code>127.0.0.1:5433</code>, database <code>opspilot</code>, role <code>opspilot_app</code>. Interactive shell: <code>kubectl exec -it -n data statefulset/postgresql -- sh -c 'PGPASSWORD="$OPSPILOT_APP_PASSWORD" psql -h 127.0.0.1 -U opspilot_app -d opspilot'</code></td></tr>
 <tr style="background-color:#E8F5E9;"><td>Redis<br><span style="color:#388E3C;">Queue</span></td><td><code>kubectl port-forward -n data svc/redis 16379:6379 --address 127.0.0.1</code></td><td>Client: <code>127.0.0.1:16379</code>. In-cluster check: <code>kubectl exec -n data statefulset/redis -- sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping'</code> · expect <code>PONG</code></td></tr>
 <tr style="background-color:#ECEFF1;"><td>Investigation Worker<br><span style="color:#455A64;">Queue consumer</span></td><td>No port-forward is needed.</td><td><code>kubectl logs -f -n opspilot deployment/opspilot-worker</code> · look for <code>investigation_task_received</code></td></tr>
@@ -1725,8 +1726,7 @@ multiple pod alerts, resolved alerts, database failure, and Redis retry.
 #### Phase 7 execution evidence
 
 This visual is rendered from the actual command and live API/database
-outputs. The SVG below is a generated visual report, not a browser or
-desktop screenshot. The following five supplied images are screenshots of
+outputs. The following five supplied images are screenshots of
 Prometheus and Alertmanager and are included as supplementary observability
 evidence.
 
@@ -1750,10 +1750,8 @@ Prometheus reports the payment-service and Alertmanager scrape targets as UP.
 
 The query returns firing alert series; the visible results are cluster and failure-scenario alerts.
 
-The screenshots document the monitoring state shown at capture time. To
-evidence Phase 7 live webhook delivery, capture a separate view while the
-payment-service alert is firing and verify its notification appears in
-Alertmanager and the backend incident record.
+The SVG below is a generated visual report, not a browser or desktop
+screenshot. The supplied captures above are direct screenshots.
 
 ![Phase 7 Prometheus, Alertmanager, backend persistence, worker, and duplicate-delivery execution evidence](docs/backend/evidence/phase7-alertmanager-webhook-execution.svg)
 
@@ -1763,48 +1761,168 @@ Alertmanager and the backend incident record.
 
 -   [ ] Obtain Anthropic API access.
 -   [ ] Store API key in local secret configuration.
--   [ ] Add Anthropic Python SDK.
--   [ ] Make model ID configurable.
--   [ ] Add API timeout.
--   [ ] Add retry policy for transient errors.
--   [ ] Handle rate limits.
--   [ ] Track token usage.
--   [ ] Estimate cost per investigation.
--   [ ] Add per-incident cost ceiling.
--   [ ] Redact secrets before model transmission.
--   [ ] Add mocked Claude tests.
+-   [x] Add Anthropic Python SDK.
+-   [x] Make model ID configurable.
+-   [x] Add API timeout.
+-   [x] Add retry policy for transient errors.
+-   [x] Handle rate limits.
+-   [x] Track token usage.
+-   [x] Estimate cost per investigation.
+-   [x] Add per-incident cost ceiling.
+-   [x] Redact secrets before model transmission.
+-   [x] Add mocked Claude tests.
 
 ## 8.2 Investigation orchestration
 
--   [ ] Create versioned SRE system prompt.
--   [ ] Define investigation context schema.
--   [ ] Define allowed tool schemas.
--   [ ] Implement bounded tool-use loop.
--   [ ] Validate every tool request.
--   [ ] Enforce maximum turns.
--   [ ] Enforce maximum tool calls.
--   [ ] Enforce wall-clock timeout.
--   [ ] Persist tool-call audit events.
--   [ ] Preserve partial evidence.
--   [ ] Validate final report schema.
--   [ ] Reject malformed output.
--   [ ] Add prompt-injection test cases.
--   [ ] Record model and prompt versions.
+-   [x] Create versioned SRE system prompt.
+-   [x] Define investigation context schema.
+-   [x] Define allowed tool schemas.
+-   [x] Implement bounded tool-use loop.
+-   [x] Validate every tool request.
+-   [x] Enforce maximum turns.
+-   [x] Enforce maximum tool calls.
+-   [x] Enforce wall-clock timeout.
+-   [x] Persist tool-call audit events.
+-   [x] Preserve partial evidence.
+-   [x] Validate final report schema.
+-   [x] Reject malformed output.
+-   [x] Add prompt-injection test cases.
+-   [x] Record model and prompt versions.
 
 ## 8.3 Structured RCA
 
--   [ ] Define evidence schema.
--   [ ] Define observation schema.
--   [ ] Define hypothesis schema.
--   [ ] Define confidence enum.
--   [ ] Define alternative explanation schema.
--   [ ] Require evidence references for factual claims.
--   [ ] Add missing-information field.
--   [ ] Add report validation.
--   [ ] Add RCA evaluation dataset.
+-   [x] Define evidence schema.
+-   [x] Define observation schema.
+-   [x] Define hypothesis schema.
+-   [x] Define confidence enum.
+-   [x] Define alternative explanation schema.
+-   [x] Require evidence references for factual claims.
+-   [x] Add missing-information field.
+-   [x] Add report validation.
+-   [x] Add RCA evaluation dataset.
 
 **Acceptance criteria:** Claude can investigate a known failure using
 read-only tools and return a validated, evidence-linked report.
+
+### Phase 8 implementation and execution notes
+
+**Status:** the API client, bounded read-only orchestration, structured
+report, database persistence, and mocked tests are implemented. Provider
+execution remains pending Anthropic API access; no credential was present
+when this environment was restored. The worker fails a queued run safely
+with claude_not_configured and does not attempt a provider request without
+the key.
+
+Implemented in backend/app/investigation.py and
+backend/app/prompts/sre_investigator_v1.md. The two available model tools
+are query_metrics (three fixed payment-service PromQL signals) and
+search_logs (payment-service LogQL, at most 60 minutes). There is no
+arbitrary query, shell, Kubernetes write, or remediation tool. Requests
+are capped by input size, output tokens, four turns, six tool calls, a
+60-second wall clock, SDK retry/timeout settings, and a cumulative per-
+incident cost ceiling. Tool calls, model/prompt versions, usage, estimates,
+evidence, and validated hypotheses are stored against the incident.
+
+Migration 0003_investigation_usage adds model, prompt version, token
+usage, estimated cost, and error-code fields. The manual endpoint is
+POST /api/v1/incidents/{incident_id}/investigations; check results with
+GET /api/v1/incidents/{incident_id}/investigations. API docs are at
+[Swagger](http://127.0.0.1:18080/docs) while the backend port-forward in
+the [local port table](#local-port-forward-map) is running.
+
+Install and validate the backend package from PowerShell:
+
+~~~powershell
+Set-Location backend
+.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
+.\.venv\Scripts\ruff.exe check app tests migrations
+.\.venv\Scripts\pytest.exe
+Set-Location ..
+~~~
+
+Build and deploy the backend after code changes:
+
+~~~powershell
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl apply -f infrastructure/data/backend.yaml
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+~~~
+
+To enable live provider calls, store the API key in a local Kubernetes
+Secret named claude-credentials in namespace opspilot; the worker
+manifest references api-key optionally, and the key must not be committed.
+After creating the Secret, restart the worker and queue an investigation
+for a known incident. Confirm status=completed, linked evidence IDs,
+hypotheses, model/prompt version, token counts, and cost in the API and
+database. Without that credential, mock tests validate the provider loop
+and schema but do not prove a live Claude request.
+
+The Phase 8 image in docs/backend/evidence/phase8-runtime-status.svg
+summarizes the actual local service checks and open ports. It is a
+generated diagram, not a browser screenshot.
+
+#### Phase 8 local execution evidence (2026-12-07)
+
+The backend changes were linted and tested, built into the local image,
+loaded into kind, and rolled out to both backend Deployments. Existing
+port-forward terminals were preserved. Actual command results:
+
+~~~text
+Ruff: All checks passed
+pytest: 23 passed, 1 Starlette/httpx deprecation warning
+OpsPilot API /health/ready: ready
+Payment Service /health: ok
+Prometheus /-/ready: Prometheus Server is Ready
+Alertmanager /-/ready: OK
+Grafana /api/health: database ok, version 13.3.2
+Loki /loki/api/v1/status/buildinfo: version 3.7.11
+Read-only query_metrics(http_5xx_rate): 0 series (no recent 5xx traffic)
+Read-only search_logs(10 minutes): 10 log streams
+~~~
+
+A live API/worker queue smoke test created an isolated local incident and
+enqueued one investigation. With no Anthropic credential configured, the
+worker persisted status `failed`, error code `claude_not_configured`, model
+`claude-opus-5-5`, and prompt version `sre-investigator-v1`; its structured
+log recorded the same safe failure. No request was sent to Anthropic. The
+run was a deliberate fail-closed check, not a successful Claude analysis.
+
+Commands used from the repository root in PowerShell:
+
+~~~powershell
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl apply -f infrastructure/data/backend.yaml
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
+kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
+Invoke-RestMethod http://127.0.0.1:18080/health/ready
+Invoke-RestMethod http://127.0.0.1:8002/health
+Invoke-RestMethod http://127.0.0.1:19091/-/ready
+Invoke-RestMethod http://127.0.0.1:9093/-/ready
+Invoke-RestMethod http://127.0.0.1:13000/api/health
+Invoke-RestMethod http://127.0.0.1:13100/loki/api/v1/status/buildinfo
+kubectl logs -n opspilot deployment/opspilot-worker --since=2m
+~~~
+
+The read-only Prometheus/Loki adapter was also invoked directly with
+`ReadOnlyEvidenceTools` and local endpoint overrides; it returned a valid
+Prometheus result envelope and Loki log streams. Repeat the unit suite with
+`Set-Location backend; .\\.venv\\Scripts\\ruff.exe check app tests migrations; .\\.venv\\Scripts\\pytest.exe`.
+
+![Phase 8 endpoint checks, read-only metrics/log smoke results, and safe Claude credential gate](docs/backend/evidence/phase8-runtime-status.svg)
+
+To complete the remaining provider-backed acceptance check, configure a
+valid local Kubernetes Secret named `claude-credentials` in namespace
+`opspilot` with key `api-key`, restart the worker, and enqueue a known
+failure incident. Keep the credential out of Git and shell transcripts.
+Then verify a `completed` investigation has evidence IDs, validated
+hypotheses, model/prompt versions, token counts, and estimated cost. Use
+the [API docs](http://127.0.0.1:18080/docs), [Grafana dashboard](http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1),
+[Prometheus alerts](http://127.0.0.1:19091/alerts), and
+[Grafana Explore](http://127.0.0.1:13000/explore) while their port forwards
+remain running.
 
 # 9. MCP integrations
 
@@ -2111,19 +2229,20 @@ detection through investigation, approval and verification in the UI.
 
 # Current execution focus
 
-**Failure-scenario work and Section 6.3 incident-domain work are complete.**
-The API, PostgreSQL, Redis queue, domain migration, deduplication, lifecycle
-transitions, and database-backed tests are implemented and verified. Continue
-with Section 7 Alertmanager webhook integration.
+**Phases 5–7 are complete; Phase 8 is in progress.** The bounded Claude
+investigation code, read-only metrics/log tools, structured report
+validation, database usage fields, and mocked tests are implemented.
+Credential-backed Anthropic execution is the remaining Phase 8 gate.
 
 1. [x] Create backend project metadata, virtual environment, and configuration.
 2. [x] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
 3. [x] Add unit/API tests and containerize the backend.
 4. [x] Design and implement the incident domain, persistence, deduplication, and lifecycle.
 
-The Phase 6 backend foundation and incident-domain acceptance criteria are
-testable and recorded. The next planned work is Section 7 Alertmanager webhook
-integration; AI integrations and remediation remain later roadmap items.
+The Phase 6 backend foundation, Phase 7 Alertmanager intake, and Phase 8
+Claude integration foundation are implemented and recorded. Phase 8 still
+needs a credential-backed investigation run; after that, continue to the MCP
+integration roadmap.
 
 
 

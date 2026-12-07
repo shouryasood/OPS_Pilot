@@ -15,6 +15,7 @@ from app.alertmanager import router as alertmanager_router
 from app.config import get_settings
 from app.database import check_database
 from app.incidents import router as incident_router
+from app.investigation import router as investigation_router
 from app.logging_config import configure_logging
 from app.queue import enqueue_probe, ping_queue
 
@@ -45,6 +46,7 @@ app.add_middleware(
 )
 app.include_router(incident_router)
 app.include_router(alertmanager_router)
+app.include_router(investigation_router)
 
 
 @app.middleware("http")
