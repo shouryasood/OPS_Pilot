@@ -2,7 +2,9 @@
 
 This repository targets local Windows development with WSL 2, Docker Desktop, and kind. Use PowerShell as the primary shell for Windows and cluster setup. Bash notes are included for Ubuntu/WSL.
 
-> Current project status (verified 2026-12-07): Docker and the two-node kind cluster were restored; payment-service, observability, failure scenarios, backend API, PostgreSQL, Redis, queue worker, incident domain, and Phase 7 alert intake are running. Phase 8 implements bounded Claude investigation orchestration with read-only Prometheus/Loki tools, strict evidence-linked output schemas, usage/cost tracking, and mocked provider tests. Ruff passed and pytest reported 23 passed. The API and worker are healthy, but the `claude-credentials` Secret has not been configured; no live provider request was made. Use [the masked local secret helper](scripts/backend/configure-claude-secret.ps1), then follow [TODO.md Phase 8](TODO.md#8-claude-integration). Never commit the credential.
+> Current project status (verified 2026-12-07; provider configuration updated 2026-12-08): Phase 8 supports either Meta Model API or Anthropic Claude with provider-specific keys/models, provider-specific cost estimates, and a local Kubernetes credential helper. No live provider request has been made. The previously exposed Meta credential was cleared from `.env.example` and local `.env`; revoke it and create a replacement before use. See [TODO.md Phase 8](TODO.md#8-claude-integration).
+
+Meta Model API uses pay-as-you-go billing; free credits are account-specific. Verify pricing and contributor-mode data-use terms in the [official Meta docs](https://dev.meta.ai/docs/pricing-rate-limits). Claude API access is separately billed; see the [Anthropic API key guide](https://platform.claude.com/docs/en/get-api-key).
 
 ## Machine requirements
 
@@ -188,3 +190,18 @@ Recheck vendor docs when setting up a new machine because supported versions and
 
 
 
+
+
+## AI investigation provider (Phase 8)
+
+Choose either Anthropic Claude or Meta Model API with
+`OPSPILOT_BACKEND_AI_PROVIDER=anthropic|meta` in the ignored root `.env`.
+Supply only the matching provider's key variable. Meta Model API is
+pay-as-you-go; verify account credits, pricing, and contributor-mode data
+use before submitting incident data. See the [Meta quickstart](https://dev.meta.ai/docs/quickstart),
+[Meta authentication guide](https://dev.meta.ai/docs/authentication), and
+[Meta pricing](https://dev.meta.ai/docs/pricing-rate-limits).
+
+Never commit provider keys. A key was inadvertently exposed from the local
+example file during a recent setup; revoke it and create a replacement before
+running the live provider workflow.

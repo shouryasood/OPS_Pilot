@@ -1,4 +1,4 @@
-"""Bounded, read-only Claude incident investigations."""
+"""Bounded, read-only AI-assisted incident investigations."""
 
 import asyncio
 import json
@@ -143,6 +143,7 @@ class InvestigationOut(StrictModel):
     id: UUID
     status: str
     summary: str | None
+    provider: str | None
     model: str | None
     prompt_version: str | None
     input_tokens: int | None
@@ -205,7 +206,7 @@ def report_from_text(raw: str, evidence_ids: set[str]) -> InvestigationReport:
         report = InvestigationReport.model_validate_json(raw.strip())
     except (ValidationError, ValueError) as exc:
         raise InvestigationError(
-            "invalid_report", "Claude returned an invalid report"
+            "invalid_report", "AI provider returned an invalid report"
         ) from exc
     referenced = {
         evidence_id
@@ -233,21 +234,19 @@ def report_from_text(raw: str, evidence_ids: set[str]) -> InvestigationReport:
 
 def estimated_cost(input_tokens: int, output_tokens: int, settings: Settings) -> float:
     return (
-        input_tokens * settings.claude_input_usd_per_million_tokens
-        + output_tokens * settings.claude_output_usd_per_million_tokens
+        input_tokens * settings.active_ai_input_rate
+        + output_tokens * settings.active_ai_output_rate
     ) / 1_000_000
 
 
 def preflight_budget(prompt: str, context: str, settings: Settings) -> None:
     estimated_input = max(1, (len(prompt) + len(context) + 3) // 4)
-    if estimated_input > settings.claude_max_input_tokens:
+    if estimated_input > settings.ai_max_input_tokens:
         raise InvestigationError(
             "input_limit", "Investigation context exceeds input limit"
         )
-    estimated = estimated_cost(
-        estimated_input, settings.claude_max_output_tokens, settings
-    )
-    if estimated > settings.claude_max_cost_usd:
+    estimated = estimated_cost(estimated_input, settings.ai_max_output_tokens, settings)
+    if estimated > settings.ai_max_cost_usd:
         raise InvestigationError("cost_limit", "Estimated request exceeds cost limit")
 
 
@@ -327,20 +326,25 @@ async def request_report(
     tools: ReadOnlyEvidenceTools,
     client: object | None = None,
 ) -> tuple[InvestigationReport, list[dict], int, int, float]:
-    if not settings.claude_api_key:
+    if not settings.active_ai_api_key:
         raise InvestigationError(
-            "claude_not_configured", "Claude API key is not configured"
+            "ai_provider_not_configured",
+            f"{settings.ai_provider} API key is not configured",
         )
     prompt = (Path(__file__).parent / "prompts" / "sre_investigator_v1.md").read_text(
         encoding="utf-8"
     )
     safe_context = json.dumps(context, sort_keys=True, default=str)
     preflight_budget(prompt, safe_context, settings)
-    anthropic_client = client or AsyncAnthropic(
-        api_key=settings.claude_api_key,
-        timeout=settings.claude_timeout_seconds,
-        max_retries=2,
-    )
+    client_options = {
+        "api_key": settings.active_ai_api_key,
+        "timeout": settings.ai_timeout_seconds,
+        "max_retries": 2,
+    }
+    if settings.ai_provider == "meta":
+        # Meta's Messages API is compatible with the Anthropic SDK.
+        client_options["base_url"] = "https://api.meta.ai"
+    anthropic_client = client or AsyncAnthropic(**client_options)
     messages: list[dict] = [
         {
             "role": "user",
@@ -351,10 +355,10 @@ async def request_report(
     input_tokens = 0
     output_tokens = 0
     tool_calls = 0
-    deadline = time.monotonic() + settings.claude_wall_clock_seconds
+    deadline = time.monotonic() + settings.ai_wall_clock_seconds
     try:
-        async with asyncio.timeout(settings.claude_wall_clock_seconds):
-            for _turn in range(settings.claude_max_turns):
+        async with asyncio.timeout(settings.ai_wall_clock_seconds):
+            for _turn in range(settings.ai_max_turns):
                 if time.monotonic() >= deadline:
                     raise InvestigationError(
                         "wall_clock_limit", "Investigation timed out"
@@ -368,22 +372,22 @@ async def request_report(
                     )
                     // 4,
                 )
-                if turn_input > settings.claude_max_input_tokens:
+                if turn_input > settings.ai_max_input_tokens:
                     raise InvestigationError(
                         "input_limit", "Investigation context exceeds input limit"
                     )
                 projected_cost = estimated_cost(
                     input_tokens + turn_input,
-                    output_tokens + settings.claude_max_output_tokens,
+                    output_tokens + settings.ai_max_output_tokens,
                     settings,
                 )
-                if projected_cost > settings.claude_max_cost_usd:
+                if projected_cost > settings.ai_max_cost_usd:
                     raise InvestigationError(
                         "cost_limit", "Next model request exceeds cost limit"
                     )
                 response = await anthropic_client.messages.create(
-                    model=settings.claude_model,
-                    max_tokens=settings.claude_max_output_tokens,
+                    model=settings.active_ai_model,
+                    max_tokens=settings.ai_max_output_tokens,
                     system=prompt,
                     messages=messages,
                     tools=TOOLS,
@@ -391,7 +395,7 @@ async def request_report(
                 input_tokens += int(response.usage.input_tokens)
                 output_tokens += int(response.usage.output_tokens)
                 cost = estimated_cost(input_tokens, output_tokens, settings)
-                if cost > settings.claude_max_cost_usd:
+                if cost > settings.ai_max_cost_usd:
                     raise InvestigationError(
                         "cost_limit", "Investigation reached cost limit"
                     )
@@ -404,7 +408,7 @@ async def request_report(
                     ]
                     if not text_blocks:
                         raise InvestigationError(
-                            "invalid_report", "Claude returned no report"
+                            "invalid_report", "AI provider returned no report"
                         )
                     report = report_from_text(
                         "\n".join(text_blocks),
@@ -424,7 +428,7 @@ async def request_report(
                 tool_results = []
                 for block in tool_blocks:
                     tool_calls += 1
-                    if tool_calls > settings.claude_max_tool_calls:
+                    if tool_calls > settings.ai_max_tool_calls:
                         raise InvestigationError(
                             "tool_call_limit", "Tool call limit reached"
                         )
@@ -473,7 +477,7 @@ async def request_report(
     except APIError as exc:
         raise InvestigationError(
             "provider_error",
-            "Claude provider request failed",
+            "AI provider request failed",
             evidence=collected,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
@@ -495,19 +499,20 @@ async def process_investigation(
             return
         investigation.status = "running"
         investigation.started_at = datetime.now(UTC)
-        investigation.model = settings.claude_model
+        investigation.provider = settings.ai_provider
+        investigation.model = settings.active_ai_model
         investigation.prompt_version = PROMPT_VERSION
         spent = await session.scalar(
             select(func.coalesce(func.sum(Investigation.estimated_cost_usd), 0)).where(
                 Investigation.incident_id == incident_id
             )
         )
-        remaining_budget = settings.claude_max_cost_usd - float(spent or 0)
+        remaining_budget = settings.ai_max_cost_usd - float(spent or 0)
         if remaining_budget <= 0:
             investigation.status = "failed"
             investigation.error_code = "cost_limit"
             investigation.summary = (
-                "This incident reached its configured Claude cost limit."
+                "This incident reached its configured AI cost limit."
             )
             investigation.completed_at = datetime.now(UTC)
             session.add(
@@ -522,9 +527,7 @@ async def process_investigation(
             )
             await session.commit()
             return
-        run_settings = settings.model_copy(
-            update={"claude_max_cost_usd": remaining_budget}
-        )
+        run_settings = settings.model_copy(update={"ai_max_cost_usd": remaining_budget})
         alerts = list(
             await session.scalars(select(Alert).where(Alert.incident_id == incident_id))
         )
@@ -559,7 +562,8 @@ async def process_investigation(
                 action="investigation.started",
                 details={
                     "investigation_id": str(investigation_id),
-                    "model": settings.claude_model,
+                    "provider": settings.ai_provider,
+                    "model": settings.active_ai_model,
                 },
             )
         )
@@ -687,7 +691,8 @@ async def process_investigation(
                 else "investigation.report_rejected",
                 details={
                     "investigation_id": str(investigation_id),
-                    "model": settings.claude_model,
+                    "provider": settings.ai_provider,
+                    "model": settings.active_ai_model,
                     "prompt_version": PROMPT_VERSION,
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,

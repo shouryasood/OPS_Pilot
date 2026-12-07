@@ -1,6 +1,7 @@
 """Validated runtime settings for the OpsPilot API."""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,17 +23,22 @@ class Settings(BaseSettings):
     database_pool_size: int = Field(default=5, ge=1, le=20)
     database_max_overflow: int = Field(default=5, ge=0, le=20)
     redis_url: str = "redis://:local-only-change-me@redis.data.svc.cluster.local:6379/0"
-    claude_api_key: str | None = Field(default=None, repr=False)
-    claude_model: str = "claude-opus-5-5"
-    claude_timeout_seconds: int = Field(default=30, ge=5, le=120)
-    claude_max_output_tokens: int = Field(default=2048, ge=256, le=4096)
-    claude_max_input_tokens: int = Field(default=12000, ge=1000, le=50000)
-    claude_max_cost_usd: float = Field(default=1.0, gt=0, le=10)
-    claude_input_usd_per_million_tokens: float = Field(default=4.0, ge=0)
-    claude_output_usd_per_million_tokens: float = Field(default=20.0, ge=0)
-    claude_max_turns: int = Field(default=4, ge=1, le=8)
-    claude_max_tool_calls: int = Field(default=6, ge=0, le=12)
-    claude_wall_clock_seconds: int = Field(default=60, ge=5, le=180)
+    ai_provider: Literal["anthropic", "meta"] = "anthropic"
+    anthropic_api_key: str | None = Field(default=None, repr=False)
+    meta_api_key: str | None = Field(default=None, repr=False)
+    anthropic_model: str = "claude-opus-5-5"
+    meta_model: str = "muse-spark-1.3"
+    ai_timeout_seconds: int = Field(default=30, ge=5, le=120)
+    ai_max_output_tokens: int = Field(default=2048, ge=256, le=4096)
+    ai_max_input_tokens: int = Field(default=12000, ge=1000, le=50000)
+    ai_max_cost_usd: float = Field(default=1.0, gt=0, le=10)
+    anthropic_input_usd_per_million_tokens: float = Field(default=4.0, ge=0)
+    anthropic_output_usd_per_million_tokens: float = Field(default=20.0, ge=0)
+    meta_input_usd_per_million_tokens: float = Field(default=1.25, ge=0)
+    meta_output_usd_per_million_tokens: float = Field(default=4.25, ge=0)
+    ai_max_turns: int = Field(default=4, ge=1, le=8)
+    ai_max_tool_calls: int = Field(default=6, ge=0, le=12)
+    ai_wall_clock_seconds: int = Field(default=60, ge=5, le=180)
     prometheus_url: str = (
         "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090"
     )
@@ -62,13 +68,39 @@ class Settings(BaseSettings):
             raise ValueError("wildcard CORS origins are not allowed")
         return cleaned
 
-    @field_validator("claude_model")
+    @field_validator("anthropic_model", "meta_model")
     @classmethod
-    def validate_claude_model(cls, value: str) -> str:
+    def validate_model(cls, value: str) -> str:
         value = value.strip()
         if not value or len(value) > 120:
             raise ValueError("must be a non-empty model identifier <=120 chars")
         return value
+
+    @property
+    def active_ai_api_key(self) -> str | None:
+        return (
+            self.meta_api_key if self.ai_provider == "meta" else self.anthropic_api_key
+        )
+
+    @property
+    def active_ai_model(self) -> str:
+        return self.meta_model if self.ai_provider == "meta" else self.anthropic_model
+
+    @property
+    def active_ai_input_rate(self) -> float:
+        return (
+            self.meta_input_usd_per_million_tokens
+            if self.ai_provider == "meta"
+            else self.anthropic_input_usd_per_million_tokens
+        )
+
+    @property
+    def active_ai_output_rate(self) -> float:
+        return (
+            self.meta_output_usd_per_million_tokens
+            if self.ai_provider == "meta"
+            else self.anthropic_output_usd_per_million_tokens
+        )
 
 
 @lru_cache

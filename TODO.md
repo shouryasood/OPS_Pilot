@@ -1808,10 +1808,10 @@ read-only tools and return a validated, evidence-linked report.
 
 **Status:** the API client, bounded read-only orchestration, structured
 report, database persistence, and mocked tests are implemented. Provider
-execution remains pending Anthropic API access; no credential was present
-when this environment was restored. The worker fails a queued run safely
-with claude_not_configured and does not attempt a provider request without
-the key.
+selection now supports Anthropic Claude and Meta Model API. The selector
+chooses the matching provider key/model; the worker maps only that selected
+key into the Kubernetes Secret. A live provider call is still pending a
+fresh, rotated credential and has not been made from this work session.
 
 Implemented in backend/app/investigation.py and
 backend/app/prompts/sre_investigator_v1.md. The two available model tools
@@ -1850,14 +1850,40 @@ kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
 kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
 ~~~
 
-To enable live provider calls, store the API key in a local Kubernetes
-Secret named claude-credentials in namespace opspilot; the worker
-manifest references api-key optionally, and the key must not be committed.
-After creating the Secret, restart the worker and queue an investigation
-for a known incident. Confirm status=completed, linked evidence IDs,
-hypotheses, model/prompt version, token counts, and cost in the API and
-database. Without that credential, mock tests validate the provider loop
-and schema but do not prove a live Claude request.
+To select a provider, set `OPSPILOT_BACKEND_AI_PROVIDER=meta` or
+`anthropic` in the ignored root `.env`. Set the matching key
+(`OPSPILOT_BACKEND_META_API_KEY` or
+`OPSPILOT_BACKEND_ANTHROPIC_API_KEY`) and leave the other key empty. Set
+provider-specific model names and token rates there as needed. Configure the
+selected local Kubernetes credential and restart the deployments with:
+
+~~~powershell
+.\scripts\backend\configure-ai-provider.ps1
+~~~
+
+The helper creates/updates `ai-credentials` in namespace `opspilot` with
+only the selected API key and writes non-secret provider settings to
+`opspilot-ai-config`. The worker uses the Anthropic SDK for both vendors;
+Meta uses `https://api.meta.ai` and defaults to `muse-spark-1.3`. A new
+migration records provider name on each investigation. Queue an investigation
+for a known incident only after reviewing your provider account's billing
+mode; confirm status=completed, evidence IDs, hypotheses, provider/model,
+prompt version, token counts, and estimated cost. No live provider request
+was made while implementing the selector.
+
+Security follow-up: a live Meta key was found in `.env.example` and exposed
+during inspection. It has been removed from the example and both old
+malformed credential entries have been cleared from the local `.env`. Revoke
+that key in Meta's Model API dashboard, create a replacement, and enter the
+replacement only in ignored `.env`. Do not reuse the exposed key.
+
+The Meta Model API uses pay-as-you-go billing. The currently documented
+standard Muse Spark rate is $1.25/1M input tokens and $4.25/1M output tokens;
+Meta contributor mode is discounted in exchange for permission to use
+submitted content for model training. Verify current rates and data-use mode
+at [Meta pricing](https://dev.meta.ai/docs/pricing-rate-limits) before use.
+The [Meta quickstart](https://dev.meta.ai/docs/quickstart) documents the
+Anthropic-compatible Messages API base URL and Muse Spark model.
 
 The Phase 8 image in docs/backend/evidence/phase8-runtime-status.svg
 summarizes the actual local service checks and open ports. It is a
@@ -1884,7 +1910,7 @@ Read-only search_logs(10 minutes): 10 log streams
 
 A live API/worker queue smoke test created an isolated local incident and
 enqueued one investigation. With no Anthropic credential configured, the
-worker persisted status `failed`, error code `claude_not_configured`, model
+worker persisted status `failed`, error code `ai_provider_not_configured`, model
 `claude-opus-5-5`, and prompt version `sre-investigator-v1`; its structured
 log recorded the same safe failure. No request was sent to Anthropic. The
 run was a deliberate fail-closed check, not a successful Claude analysis.
@@ -1936,48 +1962,62 @@ evidence graphic.
 
 #### Live provider verification gate
 
-Checked on 2026-12-07: context `kind-opspilot`; API `/health/ready` is
-`ready`; the API and worker pods are `1/1 Running`; `/demo/fail` is enabled;
-and `payment-service-alerts` exists. `claude-credentials` is absent and the
-local worker credential environment variable is unset. No live request was
-made. The no-key queue smoke test above is not the live provider acceptance
-test.
+**Current choice:** Meta Model API is selected in the local `.env`; Claude
+(Anthropic) remains an available alternative. The key selector and Meta SDK
+base URL are implemented, but the credential found during setup was exposed
+in an example file. That key has been removed from the tracked example and
+cleared from local `.env`; revoke it and create a replacement before running
+the helper. Do not reuse the disclosed key.
 
-Run the masked local setup helper in PowerShell. It asks for the key without
-echoing it, applies a namespace-scoped Secret through stdin, and restarts
-only the investigation worker. It does not write the key into the repo or
-shell command history:
+The setup guide requires provider credentials to be stored under one of these
+local environment names, never in chat or Git:
+
+- `OPSPILOT_BACKEND_AI_PROVIDER=meta` with `OPSPILOT_BACKEND_META_API_KEY`
+- `OPSPILOT_BACKEND_AI_PROVIDER=anthropic` with `OPSPILOT_BACKEND_ANTHROPIC_API_KEY`
+
+Set the matching key in the ignored root `.env`, leave the other key blank,
+then run this from the repository root. The helper creates the ConfigMap and
+Secret in `opspilot` and restarts the API and worker without printing the key:
 
 ~~~powershell
-.\\scripts\\backend\\configure-claude-secret.ps1
-kubectl get secret claude-credentials -n opspilot -o name
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl apply -f infrastructure/data/ai-provider-config.yaml
+kubectl apply -f infrastructure/data/backend.yaml
+# Keep PostgreSQL forwarded on localhost:5433 before running migrations.
+.\scripts\backend\run-migrations.ps1
+.\scripts\backend\configure-ai-provider.ps1
+kubectl get configmap opspilot-ai-config -n opspilot -o name
+kubectl get secret ai-credentials -n opspilot -o name
+kubectl rollout status deployment/opspilot-backend -n opspilot --timeout=180s
 kubectl rollout status deployment/opspilot-worker -n opspilot --timeout=180s
 ~~~
 
-After the helper confirms the worker is Ready, create a controlled 5xx
-incident so Alertmanager sends a real payment-service alert and the worker
-investigates its Prometheus/Loki evidence:
+The config map contains provider selection, model names, token rates, and the
+application-side `$1` estimated cost ceiling. The `ai-credentials` Secret
+contains just the selected credential. Meta uses the Anthropic-compatible
+Messages API at `https://api.meta.ai` and defaults to `muse-spark-1.3`.
+Meta Model API is pay-as-you-go: free credits are account-specific. Current
+standard Muse Spark rates are $1.25 per million input tokens and $4.25 per
+million output tokens. Meta Contributor mode is discounted in exchange for
+permission to use submitted content to train models. Review [current pricing
+and data-use terms](https://dev.meta.ai/docs/pricing-rate-limits) before a
+live request. Claude uses a separate Anthropic Developer API key and billing
+account; see the [Anthropic API key guide](https://platform.claude.com/docs/en/get-api-key).
 
-~~~powershell
-1..30 | ForEach-Object { try { Invoke-WebRequest http://127.0.0.1:8002/demo/fail -UseBasicParsing | Out-Null } catch { } }
-Start-Sleep -Seconds 90
-Invoke-RestMethod 'http://127.0.0.1:19091/api/v1/query?query=ALERTS%7Balertname%3D%22PaymentServiceHigh5xxRate%22%2Calertstate%3D%22firing%22%7D'
-Invoke-RestMethod 'http://127.0.0.1:18080/api/v1/incidents?limit=10' | ConvertTo-Json -Depth 6
-~~~
+After rotating the Meta key and applying configuration, create a controlled
+5xx incident and queue its investigation. Verify the completed report,
+provider/model, evidence IDs, hypotheses, token usage, estimated cost, and
+audit events in Swagger/API and the database. No live request was sent while
+implementing this selector; a completed provider-backed report remains
+pending. The local [API docs](http://127.0.0.1:18080/docs), [Grafana
+dashboard](http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1),
+[Prometheus alerts](http://127.0.0.1:19091/alerts), and [Grafana
+Explore](http://127.0.0.1:13000/explore) work when their port forwards run.
 
-Use the incident ID created from that firing alert to inspect
-`GET /api/v1/incidents/{incident_id}/investigations` in Swagger. Record the
-completed status, evidence records and IDs, hypotheses, model/prompt
-versions, token counts, estimated cost, and worker audit log. Capture the
-Prometheus firing alert and completed investigation result after that run.
-The local [API docs](http://127.0.0.1:18080/docs), [Grafana dashboard](http://127.0.0.1:13000/d/payment-service-overview/payment-service-overview?orgId=1),
-[Prometheus alerts](http://127.0.0.1:19091/alerts), and
-[Grafana Explore](http://127.0.0.1:13000/explore) are reachable while their
-port forwards remain running.
+![Current Phase 8 provider credential gate: choose Meta or Anthropic, rotate the exposed Meta credential, then run the provider setup helper](docs/backend/evidence/phase8/claude-credential-gate.svg)
 
-![Current Phase 8 provider credential gate: API and worker healthy, but no Claude key configured](docs/backend/evidence/phase8/claude-credential-gate.svg)
-
-*This generated evidence image records the actual missing-secret gate; it does not claim a live Claude run or represent a desktop screenshot.*
+*This previously generated graphic describes an older Claude-only gate; update it when capturing the provider selection after credential rotation. It is not evidence of a live provider request.*
 
 # 9. MCP integrations
 
@@ -2284,10 +2324,12 @@ detection through investigation, approval and verification in the UI.
 
 # Current execution focus
 
-**Phases 5–7 are complete; Phase 8 is in progress.** The bounded Claude
-investigation code, read-only metrics/log tools, structured report
-validation, database usage fields, and mocked tests are implemented.
-Credential-backed Anthropic execution is the remaining Phase 8 gate.
+**Phases 5–7 are complete; Phase 8 is in progress.** The bounded
+provider-selectable investigation code, read-only metrics/log tools,
+structured report validation, provider-specific estimates, database usage
+fields, and mocked tests are implemented. A credential-backed Meta or
+Anthropic investigation is the remaining Phase 8 gate; rotate the exposed
+Meta key before configuring the local Secret.
 
 1. [x] Create backend project metadata, virtual environment, and configuration.
 2. [x] Implement health/readiness endpoints, request IDs, structured logging, and exception handling.
@@ -2295,9 +2337,24 @@ Credential-backed Anthropic execution is the remaining Phase 8 gate.
 4. [x] Design and implement the incident domain, persistence, deduplication, and lifecycle.
 
 The Phase 6 backend foundation, Phase 7 Alertmanager intake, and Phase 8
-Claude integration foundation are implemented and recorded. Phase 8 still
-needs a credential-backed investigation run; after that, continue to the MCP
-integration roadmap.
+Meta/Anthropic integration foundation are implemented and recorded. Phase 8
+still needs a credential-backed investigation run after key rotation; after
+that, continue to the MCP integration roadmap.
 
 
 
+
+
+#### Phase 8 provider selection update (2026-12-08)
+
+- [x] Add `AI_PROVIDER=anthropic|meta` selection and separate credential/model configuration.
+- [x] Route Meta selections to Meta's Anthropic-compatible Messages API and `muse-spark-1.3` by default.
+- [x] Add provider-specific input/output rate settings and use selected rates for estimates.
+- [x] Store the selected provider on investigation records (`0004_investigation_provider`).
+- [x] Add a PowerShell helper that stores only the selected key in Kubernetes Secret `ai-credentials`.
+- [x] Replace `.env.example` credential values with empty documented settings; clear malformed credential keys from local `.env`.
+- [ ] Revoke the previously exposed Meta API key and enter a fresh key into ignored `.env`.
+- [ ] Run the setup helper after rotation and verify both backend deployments become Ready.
+- [ ] With billing mode reviewed, submit a live Meta or Claude investigation and confirm a completed evidence-linked report.
+
+Current Meta Model API standard Muse Spark pricing is $1.25 per million input tokens and $4.25 per million output tokens according to the linked vendor page; the `.env` values are estimates, not a billing cap. Meta API usage is pay-as-you-go and free credits are account-specific. No live request was sent for this configuration change.

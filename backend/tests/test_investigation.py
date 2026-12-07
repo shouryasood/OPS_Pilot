@@ -128,7 +128,9 @@ def test_mocked_tool_loop_produces_validated_report_and_usage() -> None:
         content=[FakeBlock("text", text=report_json)],
         usage=SimpleNamespace(input_tokens=120, output_tokens=80),
     )
-    settings = Settings(claude_api_key="unit-test-key", _env_file=None)
+    settings = Settings(
+        ai_provider="anthropic", anthropic_api_key="unit-test-key", _env_file=None
+    )
     report, evidence, input_tokens, output_tokens, cost = asyncio.run(
         request_report(
             {"incident": {"title": "Test"}},

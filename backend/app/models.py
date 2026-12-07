@@ -147,6 +147,7 @@ class Investigation(Base):
     )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     summary: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str | None] = mapped_column(String(32))
     model: Mapped[str | None] = mapped_column(String(120))
     prompt_version: Mapped[str | None] = mapped_column(String(80))
     input_tokens: Mapped[int | None] = mapped_column(Integer)
