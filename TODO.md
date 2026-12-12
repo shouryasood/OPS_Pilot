@@ -2128,6 +2128,7 @@ The graphic is a generated summary of terminal results, not a desktop or browser
 
 # 10. Runbook intelligence and deployment correlation
 
+ -   [x] Create runbook format and metadata schema.
 -   [ ] Create runbook format and metadata schema.
 -   [ ] Add initial CrashLoopBackOff runbook.
 -   [ ] Add high-CPU runbook.

@@ -36,6 +36,9 @@ proposes controlled remediation with human approval.**
 -   [7. Data model](#7-data-model)
 -   [8. API design](#8-api-design)
 -   [9. Claude integration](#9-claude-integration)
+## 10. MCP and integration design
+
+MCP provides validated, read-only access to Kubernetes, observability, and GitHub tools through stdio servers. Each MCP tool implements bounded contracts with input validation, rate limiting, and audit logging.
 -   [10. MCP and integration design](#10-mcp-and-integration-design)
 -   [11. Remediation safety model](#11-remediation-safety-model)
 -   [12. Local infrastructure and

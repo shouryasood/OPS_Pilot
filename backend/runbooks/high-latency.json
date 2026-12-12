@@ -1,0 +1,72 @@
+{
+  "id": "high-latency",
+  "title": "High Latency Troubleshooting",
+  "version": "1.0.0",
+  "service": "payment-service",
+  "severity": "medium",
+  "symptoms": [
+    "P95 latency > 500ms for > 5 minutes",
+    "Request response time spikes",
+    "API endpoint slow responses"
+  ],
+  "content": {
+    "description": "Steps to diagnose high latency issues. Check request traces, database queries, and service dependencies.",
+    "tags": ["latency", "performance"],
+    "estimated_resolution_mins": 10,
+    "steps": [
+      {
+        "id": "check-latency-metrics",
+        "title": "Review latency metrics",
+        "action": "check",
+        "command": "kubectl top pod $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --containers",
+        "expected_output": "Current latency and throughput metrics",
+        "description": "Verify latency exceeds threshold"
+      },
+      {
+        "id": "check-api-traces",
+        "title": "Check recent API traces",
+        "action": "check",
+        "command": "kubectl logs $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --since=10m",
+        "expected_output": "Request traces and response times",
+        "description": "Identify slow endpoints"
+      },
+      {
+        "id": "check-db-latency",
+        "title": "Check database query latency",
+        "action": "check",
+        "command": "kubectl logs $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --since=10m | grep -i 'duration' | tail -20",
+        "expected_output": "Slow database operations",
+        "description": "Find queries contributing to latency"
+      },
+      {
+        "id": "restart-service",
+        "title": "Restart service (if latency persists)",
+        "action": "mitigate",
+        "command": "kubectl rollout restart deployment/payment-service -n opspilot",
+        "description": "Force new pods if memory leak suspected"
+      },
+      {
+        "id": "verify-recovery",
+        "title": "Verify latency normalized",
+        "action": "verify",
+        "command": "for i in {1..10}; do curl -o /dev/null -s -w '%{time_total}' http://payment-service.opspilot.svc.cluster.local/health; done | awk '{sum+=$1} END {print "Avg: " sum/NR}'",
+        "expected_output": "Average response time < 500ms",
+        "description": "Confirm service performance restored"
+      }
+    ]
+  },
+  "metadata": {
+    "author": "OpsPilot Team",
+    "created_at": "2024-01-01T00-00-00Z",
+    "updated_at": "2024-01-01T00-00-00Z",
+    "source": "https://github.com/shouryasood/OPS_Pilot/blob/main/backend/runbooks",
+    "tags": ["latency", "performance"],
+    "estimated_resolution_mins": 10
+    "author": "OpsPilot Team",
+    "created_up": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z",
+    "source": "https://github.com/shouryasood/OPS_Pilot/blob/main/backend/runbooks",
+    "tags": ["latency", "performance"],
+    "estimated_resolution_mins": 10
+  }
+}

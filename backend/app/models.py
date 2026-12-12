@@ -198,6 +198,32 @@ class RootCauseHypothesis(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    # Runbook models
+    class Runbook(Base):
+        __tablename__ = "runbooks"
+        __table_args__ = (
+            Index("ix_runbooks_service", "service"),
+            Index("ix_runbooks_title", "title"),
+        )
+
+        id: Mapped[str] = mapped_column(String(64), primary_key=True)
+        title: Mapped[str] = mapped_column(String(200), nullable=False)
+        service: Mapped[str] = mapped_column(String(120), nullable=False)
+        severity: Mapped[str] = mapped_column(String(16), nullable=False)
+        content: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+        metadata: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+        version: Mapped[str] = mapped_column(String(20), nullable=False)
+        created_at: Mapped[datetime] = mapped_column(
+            DateTime(timezone=True), server_default=func.now()
+        )
+        updated_at: Mapped[datetime] = mapped_column(
+            DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+        )
+        # For pgvector search if available
+        embedding: Mapped[list[float]] = mapped_column(JSON, nullable=True)
+
+        def __repr__(self):
+            return f"<Runbook id={self.id} title={self.title}>"
     incident_id: Mapped[UUID] = mapped_column(
         ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False
     )

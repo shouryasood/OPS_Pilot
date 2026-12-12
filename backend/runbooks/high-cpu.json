@@ -1,0 +1,73 @@
+{
+  "id": "high-cpu",
+  "title": "High CPU Usage Troubleshooting",
+  "version": "1.0.0",
+  "service": "payment-service",
+  "severity": "high",
+  "symptoms": [
+    "CPU usage > 80% for > 5 minutes",
+    "Request latency spikes",
+    "Thread dump needed"
+  ],
+  "content": {
+    "description": "Steps to diagnose high CPU usage in payment service. Check metrics, thread dumps, and identify bottlenecks.",
+    "steps": [
+      {
+        "id": "check-cpu-metrics",
+        "title": "Review CPU metrics",
+        "action": "check",
+        "command": "kubectl top pod $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --containers",
+        "expected_output": "Current CPU usage per container",
+        "description": "Verify CPU usage exceeds threshold"
+      },
+      {
+        "id": "check-process-cpu",
+        "title": "Check process CPU usage",
+        "action": "check",
+        "command": "kubectl exec $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot -- top -b -n 1 | head -20",
+        "expected_output": "Processes with highest CPU usage",
+        "description": "Identify which process consumes CPU"
+      },
+      {
+        "id": "get-thread-dump",
+        "title": "Capture thread dump",
+        "action": "check",
+        "command": "kubectl exec $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot -- jstack $(pgrep -f payment-service)",
+        "expected_output": "Java thread dump output",
+        "description": "Analyze thread states for blocking operations"
+      },
+      {
+        "id": "check-db-queries",
+        "title": "Check slow database queries",
+        "action": "check",
+        "command": "kubectl logs $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --since=10m | grep -i 'duration'",
+        "expected_output": "Database query durations",
+        "description": "Identify slow database operations"
+      },
+      {
+        "id": "restart-service",
+        "title": "Restart service (if CPU persists)",
+        "action": "mitigate",
+        "command": "kubectl rollout restart deployment/payment-service -n opspilot",
+        "expected_output": "Deployment rollout initiated",
+        "description": "Force new pods if thread deadlock suspected"
+      },
+      {
+        "id": "verify-recovery",
+        "title": "Verify CPU normalized",
+        "action": "verify",
+        "command": "kubectl top pod $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --containers",
+        "expected_output": "CPU usage < 80%",
+        "description": "Confirm CPU usage returned to normal"
+      }
+    ]
+  },
+  "metadata": {
+    "author": "OpsPilot Team",
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z",
+    "source": "https://github.com/shouryasood/OPS_Pilot/blob/main/backend/runbooks",
+    "tags": ["cpu", "performance"],
+    "estimated_resolution_mins": 10
+  }
+}
