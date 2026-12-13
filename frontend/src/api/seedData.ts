@@ -1,0 +1,198 @@
+import {
+  DeploymentCorrelationItem,
+  IncidentItem,
+  McpServerItem,
+  RunbookItem,
+} from './types';
+
+export const SEED_INCIDENTS: IncidentItem[] = [
+  {
+    id: 'inc-payment-5xx-001',
+    dedupKey: 'alertmanager:payment-service:demo-app:PaymentHighErrorRate',
+    title: 'Payment API 5xx Spike & DB Connection Pool Exhaustion',
+    description:
+      'Prometheus alert PaymentHighErrorRate fired for payment-service in demo-app. Repeated Alertmanager webhook deliveries were deduplicated into this durable incident.',
+    service: 'payment-service',
+    environment: 'local-kind (demo-app)',
+    severity: 'SEV1',
+    backendSeverity: 'critical',
+    status: 'AWAITING_APPROVAL',
+    alertOccurrences: 3,
+    createdAt: 'T-18m',
+    updatedAt: 'T-2m',
+    evidence: [
+      {
+        id: 'ev-prom-01',
+        kind: 'metrics',
+        source: 'Prometheus (kube-prometheus-stack)',
+        query: 'rate(http_requests_total{service="payment-service",status=~"5.."}[5m])',
+        timeWindow: 'Last 15m',
+        timestamp: 'T-16m',
+        summary: 'HTTP 5xx error rate elevated to 14.8% following deployment window.',
+        category: 'observability',
+      },
+      {
+        id: 'ev-loki-02',
+        kind: 'logs',
+        source: 'Loki (loki-gateway)',
+        query: '{namespace="demo-app",app="payment-service"} |= "timeout"',
+        timeWindow: 'Last 30m',
+        timestamp: 'T-15m',
+        summary: 'Structured JSON logs show upstream DB connection acquire timeout after 3000ms.',
+        category: 'observability',
+      },
+      {
+        id: 'ev-k8s-03',
+        kind: 'kubernetes',
+        source: 'Kubernetes MCP (read-only)',
+        query: 'get_pod_status(namespace="demo-app", label="app=payment-service")',
+        timeWindow: 'Current snapshot',
+        timestamp: 'T-14m',
+        summary: '2/2 pods Running, 0 restarts; memory usage at 72% of limit.',
+        category: 'infrastructure',
+      },
+      {
+        id: 'ev-gh-04',
+        kind: 'deployment',
+        source: 'GitHub Deployment Correlation (2h window)',
+        query: 'list_deployments(repo="shouryasood/OPS_Pilot", window="2h")',
+        timeWindow: '2h prior to onset',
+        timestamp: 'T-13m',
+        summary: 'Commit a83f91c deployed 38m before incident onset (hypothesis, not proof).',
+        category: 'platform',
+      },
+    ],
+    hypotheses: [
+      {
+        id: 'hyp-01',
+        summary: 'Database connection-pool exhaustion triggered by leaked connections after recent deployment.',
+        confidence: 'High',
+        confidenceScore: 0.87,
+        supportingEvidenceIds: ['ev-prom-01', 'ev-loki-02', 'ev-gh-04'],
+        state: 'proposed',
+      },
+      {
+        id: 'hyp-02',
+        summary: 'Transient network saturation between demo-app and data namespace causing TCP delays.',
+        confidence: 'Medium',
+        confidenceScore: 0.42,
+        supportingEvidenceIds: ['ev-loki-02'],
+        state: 'proposed',
+      },
+    ],
+    alternatives: [
+      'Upstream database lock contention unrelated to the recent deployment.',
+      'Traffic burst exceeding single-worker connection pool ceiling.',
+    ],
+    recommendations: [
+      'Execute bounded rollout restart of payment-service in demo-app to drain stuck connections.',
+      'Verify /health, /ready, and HTTP 5xx rate return below 1% after restart.',
+    ],
+    missingInformation: [
+      'PostgreSQL pg_stat_activity lock table snapshot (requires live DB diagnostic query).',
+    ],
+    modelMetadata: {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      promptVersion: 'sre_investigator_v2',
+      inputTokens: 4120,
+      outputTokens: 680,
+      estimatedCostUsd: 0.0301,
+    },
+    timeline: [
+      {
+        id: 'tl-1',
+        stage: 'DETECTED',
+        actor: 'alertmanager-webhook',
+        action: 'incident.created',
+        timestamp: 'T-18m',
+        details: 'Prometheus alert PaymentHighErrorRate ingested; deduplicated 2 repeat deliveries.',
+        category: 'observability',
+      },
+      {
+        id: 'tl-2',
+        stage: 'INVESTIGATING',
+        actor: 'investigation-worker',
+        action: 'investigation.started',
+        timestamp: 'T-16m',
+        details: 'Collected Prometheus metrics, Loki logs, and Kubernetes pod state via read-only MCP.',
+        category: 'ai',
+      },
+      {
+        id: 'tl-3',
+        stage: 'ANALYSIS_COMPLETE',
+        actor: 'claude-investigator',
+        action: 'rca.hypotheses_persisted',
+        timestamp: 'T-12m',
+        details: 'Persisted 2 RCA hypotheses and matched DatabaseTimeout runbook.',
+        category: 'platform',
+      },
+      {
+        id: 'tl-4',
+        stage: 'AWAITING_APPROVAL',
+        actor: 'remediation-planner',
+        action: 'remediation.plan_proposed',
+        timestamp: 'T-10m',
+        details: 'Typed proposal kubernetes_rollout_restart bound to SHA-256 payload hash.',
+        category: 'safety',
+      },
+    ],
+    remediationPlans: [],
+    remediation: {
+      action: 'kubernetes_rollout_restart',
+      target: 'deployment/payment-service',
+    },
+    age: '18m',
+    idempotencyKey: 'rollout-restart-payment-001',
+  },
+];
+
+export const SEED_RUNBOOKS: RunbookItem[] = [
+  {
+    id: 'rb-crashloop',
+    title: 'CrashLoopBackOff Diagnostics',
+    service: 'any',
+    severity: 'high',
+    version: '1.0',
+    source: 'internal',
+    author: 'opspilot-core',
+    estimatedResolutionMinutes: 15,
+    symptoms: ['pods in CrashLoopBackOff', 'restarting containers'],
+    steps: [
+      { id: '1', title: 'Check logs', action: 'kubectl logs pod/name' },
+      { id: '2', title: 'Check events', action: 'kubectl get events' },
+    ],
+  },
+  {
+    id: 'rb-db-timeout',
+    title: 'Database Connection Timeout',
+    service: 'any',
+    severity: 'critical',
+    version: '1.0',
+    source: 'internal',
+    author: 'opspilot-core',
+    estimatedResolutionMinutes: 10,
+    symptoms: ['connection timeout', 'database pool exhaustion'],
+    steps: [
+      { id: '1', title: 'Check DB status', action: 'mcp.database.check_health' },
+    ],
+  },
+];
+
+export const SEED_MCP_SERVERS: McpServerItem[] = [
+  {
+    name: 'Kubernetes MCP',
+    transport: 'stdio',
+    command: 'python -m mcp_servers.kubernetes',
+    status: 'healthy',
+    rbacPolicy: 'read-only',
+    allowedNamespaces: ['demo-app', 'monitoring'],
+    timeoutSeconds: 30,
+    rateLimitPerMin: 60,
+    tools: [
+      { name: 'get_pod_status', description: 'Get pod status', readOnly: true, inputSchema: '{}' },
+      { name: 'get_container_logs', description: 'Get container logs', readOnly: true, inputSchema: '{}' },
+    ],
+  },
+];
+
