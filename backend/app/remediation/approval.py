@@ -53,6 +53,11 @@ def check_approver_identity(
 
     if norm_role not in ALLOWED_APPROVER_ROLES:
         raise ValueError(
+            f"Role '{approver_role}' not authorized to approve remediation. "
+            f"Allowed roles: {sorted(ALLOWED_APPROVER_ROLES)}"
+        )
+
+
 async def create_approval_request(
     session: AsyncSession,
     plan_id: UUID,
@@ -232,7 +237,3 @@ def is_approval_valid(
         )
 
     return True, "Approval is valid and active"
-
-            f"Role '{approver_role}' not authorized to approve remediation. "
-            f"Allowed roles: {sorted(ALLOWED_APPROVER_ROLES)}"
-        )

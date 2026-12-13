@@ -26,7 +26,7 @@ async def runbook_data():
     )
 
 @pytest.mark.asyncio
-aasync def test_runbook_workflow(session: AsyncSession, runbook_data: RunbookSchema):
+async def test_runbook_workflow(session: AsyncSession, runbook_data: RunbookSchema):
     # Ingest new runbook
     result = await ingest_runbook(runbook_data, session)
     assert result.id == runbook_data.id

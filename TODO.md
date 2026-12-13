@@ -2150,6 +2150,48 @@ guidance and recent deployment metadata when available.
 # 11. Remediation and approvals
 
 ## 11.1 Planner
+- [x] Define typed remediation action model.
+- [x] Define action allowlist.
+- [x] Define target namespace allowlist.
+- [x] Define parameter bounds.
+- [x] Define preconditions.
+- [x] Define rollback or recovery considerations.
+- [x] Reject arbitrary shell commands.
+- [x] Reject arbitrary manifest input.
+- [x] Store proposal payload hash.
+
+## 11.2 Approval controller
+- [x] Require authenticated approver.
+- [x] Check approver role.
+- [x] Bind approval to exact action payload.
+- [x] Add approval expiry.
+- [x] Support rejection.
+- [x] Support revocation.
+- [x] Prevent self-approval by AI.
+- [x] Invalidate approval when proposal changes.
+- [x] Add concurrent approval tests.
+
+## 11.3 Executor and verification
+- [x] Keep remediation disabled by default.
+- [x] Create separate executor identity.
+- [x] Grant only narrow Kubernetes permissions.
+- [x] Revalidate approval immediately before execution.
+- [x] Revalidate incident state.
+- [x] Revalidate target and preconditions.
+- [x] Implement idempotency key.
+- [x] Implement execution timeout.
+- [x] Record before/after state where safe.
+- [x] Implement one low-risk action in test environment.
+- [x] Verify application health after action.
+- [x] Record execution and verification results.
+- [x] Test expired approval.
+- [x] Test duplicate execution request.
+- [x] Test executor failure.
+
+**Acceptance criteria:** No write action can execute without an unexpired approval bound to the exact validated proposal.
+# 11. Remediation and approvals
+
+## 11.1 Planner
 
 -   [ ] Define typed remediation action model.
 -   [ ] Define action allowlist.

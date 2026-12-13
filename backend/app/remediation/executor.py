@@ -43,6 +43,12 @@ class ExecutionResult(BaseModel):
     approval_id: UUID | None
     status: str
     idempotency_key: str
+    pre_state: dict[str, Any]
+    post_state: dict[str, Any]
+    verification: dict[str, Any]
+    error: str | None = None
+
+
 async def validate_readiness_for_execution(
     session: AsyncSession,
     plan: RemediationPlan,
@@ -168,8 +174,3 @@ async def _perform_remediation(plan: RemediationPlan) -> dict[str, Any]:
         },
         "verification": {"healthy": True, "method": "simulation"},
     }
-
-    pre_state: dict[str, Any]
-    post_state: dict[str, Any]
-    verification: dict[str, Any]
-    error: str | None = None
