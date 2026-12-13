@@ -10,6 +10,7 @@ import { Investigations } from './views/Investigations';
 import { MCP } from './views/MCP';
 import { Remediation } from './views/Remediation';
 import { Topology } from './views/Topology';
+import { Settings } from './views/Settings';
 
 export const App: React.FC = () => {
   return (
@@ -31,6 +32,7 @@ export const App: React.FC = () => {
                   <Route path="/mcp" element={<MCP />} />
                   <Route path="/remediation" element={<Remediation />} />
                   <Route path="/topology" element={<Topology />} />
+                  <Route path="/settings" element={<Settings />} />
                   <Route path="*" element={<div>Page not found</div>} />
                 </Routes>
               </main>
