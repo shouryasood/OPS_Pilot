@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { SEED_MCP_SERVERS } from '../api/seedData';
 import { McpServerItem } from '../api/types';
 

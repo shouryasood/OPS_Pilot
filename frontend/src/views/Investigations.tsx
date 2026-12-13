@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Filter, BookOpen, X } from 'lucide-react';
+import { Filter, BookOpen, X, ExternalLink } from 'lucide-react';
 import { SEED_INCIDENTS, SEED_RUNBOOKS } from '../api/seedData';
 import { RunbookItem } from '../api/types';
 
@@ -51,9 +51,16 @@ export const Investigations: React.FC = () => {
             <pre style={{ fontSize: '0.85rem', whiteSpace: 'pre-wrap', background: 'var(--bg-secondary)', padding: '16px', borderRadius: '8px' }}>
                 {JSON.stringify(selectedRunbook, null, 2)}
             </pre>
-            <button style={{ marginTop: '16px', padding: '12px 24px', background: 'var(--accent-primary)', color: 'white', borderRadius: '8px', border: 'none', cursor: 'pointer' }}
-                onClick={() => alert("Claude is analyzing the runbook and error logs...")}>
-                CLAUDE: GIVE SUGGESTION
+            <button style={{ marginTop: '16px', padding: '12px 24px', background: 'var(--accent-primary)', color: 'white', borderRadius: '8px', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+                onClick={() => {
+                  const rb = selectedRunbook!;
+                  const service = rb.title.toLowerCase().includes('cpu') ? 'payment' : 'database';
+                  const errorType = rb.title.includes('CrashLoop') ? 'Pod CrashLoopBackOff' : rb.title.includes('CPU') ? 'High CPU Usage' : rb.title.includes('Memory') ? 'Memory Pressure' : rb.title.includes('Database') ? 'Database Timeout' : rb.title.includes('Latency') ? 'High Latency' : 'Unknown Error';
+                  const plan = `# Claude Remediation Plan\n\n## Incident: ${rb.title}\n## Service: ${service}\n## Error Type: ${errorType}\n\n### Step 1: Assessment\nCheck ${service} health endpoint and pod status.\n\n### Step 2: Evidence\nQuery Prometheus metrics and Loki logs.\n\n### Step 3: Analysis\nCorrelate with deployment timestamp (2h window).\n\n### Step 4: Remediation\nRestart pods / rollback / scale as needed.\n\n### Step 5: Verification\nConfirm health returns 200, monitor 5 min.\n\n---\n*OpsPilot Claude Orchestrator*\n`;
+                  const blob = new Blob([plan], { type: 'text/markdown' });
+                  window.open(URL.createObjectURL(blob), '_blank');
+                }}>
+                <ExternalLink size={16} /> CLAUDE: GIVE SUGGESTION
             </button>
           </div>
         </div>

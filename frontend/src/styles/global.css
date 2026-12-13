@@ -94,3 +94,49 @@ button {
   background: none;
   font-family: inherit;
 }
+
+/* Material Design Dropdown Styling */
+select {
+  appearance: none;
+  background: var(--glass-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  padding: 6px 28px 6px 10px;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  outline: none;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+select:hover {
+  border-color: var(--accent-primary);
+}
+
+select:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.1);
+}
+
+/* Select arrow indicator */
+select::-ms-expand {
+  display: none;
+}
+
+.filter-select-wrapper {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+
+.filter-select-wrapper::after {
+  content: '▼';
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+}

@@ -2,9 +2,21 @@ import React, { useState } from 'react';
 import { Server, X, ChevronRight } from 'lucide-react';
 
 const clusterData = [
-  { name: 'kind-opspilot', nodes: 2, status: 'Ready', pods: 14, deployments: 5, services: 8 },
-  { name: 'staging', nodes: 3, status: 'Ready', pods: 28, deployments: 12, services: 15 },
-  { name: 'prod', nodes: 5, status: 'Degraded', pods: 45, deployments: 20, services: 22 },
+  { name: 'kind-opspilot', nodes: 2, status: 'Ready', version: 'v1.28.0', cpu: '12 Cores', memory: '15.7 GiB', pods: 14, deployments: 5, services: 8, storage: '20Gi' },
+  { name: 'staging', nodes: 3, status: 'Ready', version: 'v1.27.4', cpu: '18 Cores', memory: '23 GiB', pods: 28, deployments: 12, services: 15, storage: '45Gi' },
+  { name: 'prod', nodes: 5, status: 'Degraded', version: 'v1.28.0', cpu: '32 Cores', memory: '64 GiB', pods: 45, deployments: 20, services: 22, storage: '120Gi' },
+];
+
+const nodeData = [
+  { name: 'node-1', role: 'control-plane', status: 'Ready', pods: 7, cpuUsage: '45%', memoryUsage: '62%', ip: '10.240.0.1', os: 'Ubuntu 22.04' },
+  { name: 'node-2', role: 'worker', status: 'Ready', pods: 7, cpuUsage: '38%', memoryUsage: '55%', ip: '10.240.0.2', os: 'Ubuntu 22.04' },
+];
+
+const podData = [
+  { name: 'payment-service-0', namespace: 'demo-app', status: 'Running', restartCount: 0, ip: '10.244.1.5', cpu: '28%', memory: '45%', logsTail: 'Last 20 lines...' },
+  { name: 'fastapi-backend-0', namespace: 'demo-app', status: 'Running', restartCount: 1, ip: '10.244.1.6', cpu: '15%', memory: '38%', logsTail: 'Normal request handling' },
+  { name: 'worker-0', namespace: 'demo-app', status: 'Running', restartCount: 0, ip: '10.244.1.7', cpu: '12%', memory: '32%', logsTail: 'Processing queue' },
+  { name: 'postgres-0', namespace: 'data', status: 'Running', restartCount: 0, ip: '10.244.1.8', cpu: '35%', memory: '70%', logsTail: 'Connection established' },
 ];
 
 export const Topology: React.FC = () => {
