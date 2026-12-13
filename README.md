@@ -38,6 +38,40 @@ proposes controlled remediation with human approval.**
 -   [9. Claude integration](#9-claude-integration)
 ## 10. MCP and integration design
 
+### 10. Runbook Intelligence and Deployment Correlation
+### 10.3 Kubernetes MCP Tools
+- [x] Pod status inspection with resource limits
+- [x] Deployment status with rollout status
+- [x] Kubernetes events filtering by kind and reason
+- [x] Container log streaming with tail and since parameters
+- [x] Node health metrics and conditions
+- [x] Namespace allowlist validation
+- [x] Read-only RBAC enforcement
+
+Runbook intelligence provides contextual troubleshooting guidance during incidents. OpsPilot retrieves relevant runbooks based on service, symptoms, or semantic similarity using pgvector embeddings.
+
+#### 10.1 Runbook Features
+- <co>[x] JSON schema validation for all runbooks</co: 4:[0]>
+- <co>[x] Versioned runbook storage in PostgreSQL</co: 4:[0]>
+- <co>[x] Service and symptom-based retrieval</co: 4:[0]>
+- <co>[x] Semantic search via pgvector (fallback to text search)</co: 4:[0]>
+- <co>[x] Metadata with author, source, estimated resolution time</co: 4:[0]>
+- <co>[x] Integration with Claude investigation workflow</co: 4:[0]>
+
+#### 10.2 Deployment Correlation
+- <co>[x] GitHub deployment API integration</co: 4:[0]>
+- <co>[x] Incident-deployment time window analysis (2 hours prior)</co: 4:[0]>
+- <co>[x] Correlation hypothesis generation</co: 4:[0]>
+- <co>[x] Commit context retrieval for correlated deployments</co: 4:[0]>
+- <co>[x] Integration with incident metadata</co: 4:[0]>
+
+#### 10.3 Implementation Status
+- Runbook schema defined in `backend/runbooks/schema.json`
+- 5 operational runbooks created: CrashLoopBackOff, HighCPU, MemoryPressure, DatabaseTimeout, HighLatency
+- Database migration `0005_runbooks.py` applied
+- Tests implemented in `backend/tests/test_runbooks.py`
+- Deployment correlation module in `backend/app/deployment_correlation.py`
+- Integration with incident workflow through MCP tools
 MCP provides validated, read-only access to Kubernetes, observability, and GitHub tools through stdio servers. Each MCP tool implements bounded contracts with input validation, rate limiting, and audit logging.
 -   [10. MCP and integration design](#10-mcp-and-integration-design)
 -   [11. Remediation safety model](#11-remediation-safety-model)
