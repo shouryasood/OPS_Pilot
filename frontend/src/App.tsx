@@ -1,39 +1,45 @@
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
-import { Sidebar } from './components/Sidebar';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
-import { useTheme } from './context/ThemeContext';
+import { Sidebar } from './components/Sidebar';
+import { TopBar } from './components/TopBar';
+import { Overview } from './views/Overview';
+import { Incidents } from './views/Incidents';
+import { Investigations } from './views/Investigations';
+import { MCP } from './views/MCP';
+import { Remediation } from './views/Remediation';
+import { Topology } from './views/Topology';
 
-const AppContent: React.FC = () => {
-  const { theme, toggleTheme } = useTheme();
-
+export const App: React.FC = () => {
   return (
-    <div style={{ display: 'flex' }}>
-      <Sidebar />
-      <main className="main-content">
-        <header style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 24 }}>
-          <h2>Incident Dashboard</h2>
-          <button onClick={toggleTheme} className="glass" style={{ padding: '8px 16px' }}>
-            Toggle {theme === 'dark' ? 'Light' : 'Dark'} Mode
-          </button>
-        </header>
-        <Routes>
-          <Route path="/" element={<div>Overview Bento Dashboard (Work in Progress)</div>} />
-          <Route path="/incidents" element={<div>Incidents & Lifecycle (Work in Progress)</div>} />
-          <Route path="/runbooks" element={<div>Runbooks & Deploys (Work in Progress)</div>} />
-          <Route path="/mcp" element={<div>MCP & Tool Registry (Work in Progress)</div>} />
-          <Route path="/remediation" element={<div>Remediation & Approvals (Work in Progress)</div>} />
-          <Route path="/topology" element={<div>Topology & Readiness (Work in Progress)</div>} />
-        </Routes>
-      </main>
-    </div>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <div style={{ display: 'flex', height: '100vh', background: 'var(--bg-primary)' }}>
+            {/* Sidebar */}
+            <Sidebar />
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+              {/* Top Bar */}
+              <TopBar />
+              {/* Main Content */}
+              <main style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
+                <Routes>
+                  <Route path="/" element={<Overview />} />
+                  <Route path="/incidents" element={<Incidents />} />
+                  <Route path="/investigations" element={<Investigations />} />
+                  <Route path="/mcp" element={<MCP />} />
+                  <Route path="/remediation" element={<Remediation />} />
+                  <Route path="/topology" element={<Topology />} />
+                  <Route path="*" element={<div>Page not found</div>} />
+                </Routes>
+              </main>
+            </div>
+          </div>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 };
-
-const App: React.FC = () => (
-  <AuthProvider>
-    <AppContent />
-  </AuthProvider>
-);
 
 export default App;

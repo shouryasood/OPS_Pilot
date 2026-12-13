@@ -2,100 +2,170 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
-  AlertTriangle,
+  Activity,
   BookOpen,
-  Cpu,
-  ShieldCheck,
   Server,
+  Settings,
+  ShieldCheck,
+  Chip,
+  Layers,
+  HardDrive,
+  Sliders,
 } from 'lucide-react';
 
-export const Sidebar: React.FC = () => {
-  const navItems = [
-    { to: '/', label: 'Overview Dashboard', icon: LayoutDashboard },
-    { to: '/incidents', label: 'Incidents & Lifecycle', icon: AlertTriangle },
-    { to: '/runbooks', label: 'Runbooks & Deploys', icon: BookOpen },
-    { to: '/mcp', label: 'MCP & Tool Registry', icon: Cpu },
-    { to: '/remediation', label: 'Remediation & Approvals', icon: ShieldCheck },
-    { to: '/topology', label: 'Topology & Readiness', icon: Server },
-  ];
+const SidebarItem: React.FC<{
+  to: string;
+  label: string;
+  icon: React.ElementType;
+  category: string;
+  active?: boolean;
+}> = ({ to, label, icon: Icon, category, active }) => {
+  const categoryColors: Record<string, string> = {
+    'platform': 'var(--cat-platform)',
+    'incident': 'var(--cat-people)',
+    'mcp': 'var(--cat-ai)',
+    'observability': 'var(--cat-observability)',
+    'data': 'var(--cat-data)',
+    'safety': 'var(--cat-safety)',
+    'infra': 'var(--cat-infra)',
+  };
 
   return (
-    <aside className="sidebar glass" aria-label="Main Navigation">
-      <div style={{ marginBottom: 32 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-          <div
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 10,
-              background: 'linear-gradient(135deg, #F59E0B, #EA580C)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 700,
-              color: '#fff',
-              fontSize: '1.2rem',
-            }}
-          >
-            OP
+    <NavLink to={to} style={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: '12px',
+      padding: '10px 16px',
+      borderRadius: '8px',
+      marginBottom: '4px',
+      background: active ? 'var(--glass-bg-hover)' : 'transparent',
+      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+      textDecoration: 'none',
+    }}>
+      <Icon size={20} style={{ color: categoryColors[category] }} />
+      <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>{label}</span>
+    </NavLink>
+  );
+};
+
+export const Sidebar: React.FC = () => {
+  const currentPath = window.location.pathname;
+
+  return (
+    <nav className="glass"
+         style={{
+           position: 'sticky',
+           top: '80px',
+           height: 'calc(100vh - 80px)',
+           padding: '20px',
+           display: 'flex',
+           flexDirection: 'column',
+           gap: '24px',
+           borderRadius: '16px',
+         }}>
+      <div>
+        <h3 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+          NAVIGATION
+        </h3>
+        <SidebarItem
+          to="/"
+          label="Overview"
+          icon={LayoutDashboard}
+          category="platform"
+          active={currentPath === '/'}
+        />
+        <SidebarItem
+          to="/incidents"
+          label="Incidents & Lifecycle"
+          icon={Activity}
+          category="incident"
+          active={currentPath === '/incidents'}
+        />
+        <SidebarItem
+          to="/investigations"
+          label="Investigation & Runbooks"
+          icon={BookOpen}
+          category="mcp"
+          active={currentPath === '/investigations'}
+        />
+        <SidebarItem
+          to="/mcp"
+          label="MCP & Tool Registry"
+          icon={Server}
+          category="observability"
+          active={currentPath === '/mcp'}
+        />
+        <SidebarItem
+          to="/remediation"
+          label="Remediation & Approvals"
+          icon={ShieldCheck}
+          category="safety"
+          active={currentPath === '/remediation'}
+        />
+        <SidebarItem
+          to="/topology"
+          label="Topology & Readiness"
+          icon={Chip}
+          category="infra"
+          active={currentPath === '/topology'}
+        />
+        <SidebarItem
+          to="/settings"
+          label="Settings"
+          icon={Settings}
+          category="platform"
+          active={currentPath === '/settings'}
+        />
+      </div>
+
+      <div>
+        <h3 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+          SYSTEM STATUS
+        </h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '12px',
+            background: 'var(--glass-bg-hover)',
+            borderRadius: '8px',
+          }}>
+            <HardDrive size={18} style={{ color: 'var(--cat-data)' }} />
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+              Local kind Cluster
+            </span>
           </div>
-          <div>
-            <h1 style={{ fontSize: '1.1rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
-              OpsPilot
-            </h1>
-            <p style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
-              AI SRE Platform
-            </p>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '12px',
+            background: 'var(--glass-bg-hover)',
+            borderRadius: '8px',
+            marginTop: '8px',
+          }}>
+            <Layers size={18} style={{ color: 'var(--cat-ai)' }} />
+            <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+              Claude API
+            </span>
+          </div>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '12px',
+            background: 'var(--glass-bg-hover)',
+            borderRadius: '8px',
+            marginTop: '8px',
+          }}>
+            <Sliders size={18} style={{ color: 'var(--accent-primary)' }} />
+            <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+              Theme: <strong>Dark</strong> (Auto)
+            </span>
           </div>
         </div>
       </div>
-
-      <nav style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {navItems.map(item => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              style={({ isActive }) => ({
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                padding: '10px 14px',
-                borderRadius: 10,
-                fontSize: '0.875rem',
-                fontWeight: isActive ? 600 : 500,
-                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                background: isActive ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
-                border: isActive ? '1px solid rgba(245, 158, 11, 0.3)' : '1px solid transparent',
-                textDecoration: 'none',
-                transition: 'all 0.2s ease',
-              })}
-            >
-              <Icon size={18} />
-              <span>{item.label}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
-
-      <div
-        style={{
-          position: 'absolute',
-          bottom: 24,
-          left: 24,
-          right: 24,
-          padding: 12,
-          borderRadius: 12,
-          background: 'rgba(16, 185, 129, 0.1)',
-          border: '1px solid rgba(16, 185, 129, 0.2)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.75rem', fontWeight: 600, color: 'var(--success)' }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--success)', display: 'inline-block' }} />
-          System Normal (16 tests passed)
-        </div>
-      </div>
-    </aside>
+    </nav>
   );
 };
