@@ -7,7 +7,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
-  Chip,
+  Cpu,
   Layers,
   HardDrive,
   Sliders,
@@ -105,7 +105,7 @@ export const Sidebar: React.FC = () => {
         <SidebarItem
           to="/topology"
           label="Topology & Readiness"
-          icon={Chip}
+          icon={Cpu}
           category="infra"
           active={currentPath === '/topology'}
         />

@@ -4,7 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
-import { Overview } from './views/Overview';
+import { Overview } from './views/Overview.tsx';
 import { Incidents } from './views/Incidents';
 import { Investigations } from './views/Investigations';
 import { MCP } from './views/MCP';
@@ -16,7 +16,7 @@ export const App: React.FC = () => {
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
-          <div style={{ display: 'flex', height: '100vh', background: 'var(--bg-primary)' }}>
+          <div style={{ display: 'flex', height: '100vh', background: 'var(--bg-color)' }}>
             {/* Sidebar */}
             <Sidebar />
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>

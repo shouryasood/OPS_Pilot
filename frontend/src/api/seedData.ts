@@ -138,5 +138,61 @@ export const SEED_INCIDENTS: IncidentItem[] = [
       },
     ],
     remediationPlans: [],
+    remediation: {
+      action: 'kubernetes_rollout_restart',
+      target: 'deployment/payment-service',
+    },
+    age: '18m',
+    idempotencyKey: 'rollout-restart-payment-001',
   },
 ];
+
+export const SEED_RUNBOOKS: RunbookItem[] = [
+  {
+    id: 'rb-crashloop',
+    title: 'CrashLoopBackOff Diagnostics',
+    service: 'any',
+    severity: 'high',
+    version: '1.0',
+    source: 'internal',
+    author: 'opspilot-core',
+    estimatedResolutionMinutes: 15,
+    symptoms: ['pods in CrashLoopBackOff', 'restarting containers'],
+    steps: [
+      { id: '1', title: 'Check logs', action: 'kubectl logs pod/name' },
+      { id: '2', title: 'Check events', action: 'kubectl get events' },
+    ],
+  },
+  {
+    id: 'rb-db-timeout',
+    title: 'Database Connection Timeout',
+    service: 'any',
+    severity: 'critical',
+    version: '1.0',
+    source: 'internal',
+    author: 'opspilot-core',
+    estimatedResolutionMinutes: 10,
+    symptoms: ['connection timeout', 'database pool exhaustion'],
+    steps: [
+      { id: '1', title: 'Check DB status', action: 'mcp.database.check_health' },
+    ],
+  },
+];
+
+export const SEED_MCP_SERVERS: McpServerItem[] = [
+  {
+    name: 'Kubernetes MCP',
+    transport: 'stdio',
+    command: 'python -m mcp_servers.kubernetes',
+    status: 'healthy',
+    rbacPolicy: 'read-only',
+    allowedNamespaces: ['demo-app', 'monitoring'],
+    timeoutSeconds: 30,
+    rateLimitPerMin: 60,
+    tools: [
+      { name: 'get_pod_status', description: 'Get pod status', readOnly: true, inputSchema: '{}' },
+      { name: 'get_container_logs', description: 'Get container logs', readOnly: true, inputSchema: '{}' },
+    ],
+  },
+];
+

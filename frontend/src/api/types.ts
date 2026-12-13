@@ -98,6 +98,12 @@ export interface IncidentItem {
   alternatives: string[];
   recommendations: string[];
   missingInformation: string[];
+  remediation?: {
+    action: string;
+    target: string;
+  };
+  age?: string;
+  idempotencyKey?: string;
   modelMetadata: {
     provider: string;
     model: string;

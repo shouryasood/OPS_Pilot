@@ -18,16 +18,16 @@ const IncidentRow: React.FC<{ incident: typeof SEED_INCIDENTS[0] }> = ({ inciden
           fontWeight: 600,
         }}
       >
-        {incident.severity === 'critical' && (
+        {incident.severity === 'SEV1' && (
           <AlertTriangle size={14} style={{ color: 'var(--cat-safety)' }} />
         )}
-        {incident.severity === 'high' && (
+        {incident.severity === 'SEV2' && (
           <AlertTriangle size={14} style={{ color: 'var(--cat-safety)' }} />
         )}
-        {incident.severity === 'medium' && (
+        {incident.severity === 'SEV3' && (
           <AlertTriangle size={14} style={{ color: 'var(--cat-observability)' }} />
         )}
-        {incident.severity === 'low' && (
+        {incident.severity === 'SEV4' && (
           <AlertTriangle size={14} style={{ color: 'var(--text-secondary)' }} />
         )}
         <span>{incident.severity.toUpperCase()}</span>
@@ -35,7 +35,7 @@ const IncidentRow: React.FC<{ incident: typeof SEED_INCIDENTS[0] }> = ({ inciden
     </td>
     <td style={{ padding: '12px', fontSize: '0.75rem' }}>{incident.service}</td>
     <td style={{ padding: '12px', fontSize: '0.75rem' }}>{incident.status}</td>
-    <td style={{ padding: '12px', fontSize: '0.875rem', fontWeight: 600, textAlign: 'right' }}>{incident.age}</td>
+    <td style={{ padding: '12px', fontSize: '0.875rem', fontWeight: 600, textAlign: 'right' }}>{incident.updatedAt}</td>
   </tr>
 );
 
@@ -93,10 +93,10 @@ export const Incidents: React.FC = () => {
           style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}
         >
           <option value="">All Severity</option>
-          <option value="critical">Critical (SEV1)</option>
-          <option value="high">High (SEV2)</option>
-          <option value="medium">Medium (SEV3)</option>
-          <option value="low">Low (SEV4)</option>
+          <option value="SEV1">Critical (SEV1)</option>
+          <option value="SEV2">High (SEV2)</option>
+          <option value="SEV3">Medium (SEV3)</option>
+          <option value="SEV4">Low (SEV4)</option>
         </select>
       </div>
 

@@ -1,22 +1,19 @@
 import React, { useState } from 'react';
-import { Filter, BookOpen, Search } from 'lucide-react';
-import { SEED_INCIDENTS } from '../api/seedData';
-import { SEED_RUNBOOKS } from '../api/seedData';
+import { Filter, BookOpen } from 'lucide-react';
+import { SEED_INCIDENTS, SEED_RUNBOOKS } from '../api/seedData';
+import { RunbookItem } from '../api/types';
 
-const RunbookCard: React.FC<{ runbook: typeof SEED_RUNBOOKS[0] }> = ({ runbook }) => (
+const RunbookCard: React.FC<{ runbook: RunbookItem }> = ({ runbook }) => (
   <div className="glass" style={{ padding: '16px', borderRadius: '12px', marginBottom: '12px' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
       <h4 style={{ fontSize: '0.875rem', fontWeight: 600 }}>{runbook.title}</h4>
       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
         <BookOpen size={14} style={{ color: 'var(--cat-ai)' }} />
-        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{runbook.type}</span>
+        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{runbook.source}</span>
       </div>
     </div>
-    <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-      {runbook.summary}
-    </p>
     <div style={{ display: 'flex', gap: '6px' }}>
-      {runbook.tags?.map((tag) => (
+      {runbook.symptoms?.map((tag: string) => (
         <span
           key={tag}
           style={{
@@ -35,12 +32,11 @@ const RunbookCard: React.FC<{ runbook: typeof SEED_RUNBOOKS[0] }> = ({ runbook }
 );
 
 export const Investigations: React.FC = () => {
-  const [search, setSearch] = useState('');
+  const [search] = useState('');
   const activeIncident = SEED_INCIDENTS[0];
 
-  const filteredRunbooks = SEED_RUNBOOKS.filter(runbook =>
-    runbook.title.toLowerCase().includes(search.toLowerCase()) ||
-    runbook.summary.toLowerCase().includes(search.toLowerCase())
+  const filteredRunbooks = SEED_RUNBOOKS.filter((runbook: RunbookItem) =>
+    runbook.title.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -63,8 +59,9 @@ export const Investigations: React.FC = () => {
             Matching runbooks for {activeIncident.title}
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <RunbookCard runbook={SEED_RUNBOOKS[0]} />
-            <RunbookCard runbook={SEED_RUNBOOKS[1]} />
+            {filteredRunbooks.map((rb) => (
+              <RunbookCard key={rb.id} runbook={rb} />
+            ))}
           </div>
         </div>
       </div>
