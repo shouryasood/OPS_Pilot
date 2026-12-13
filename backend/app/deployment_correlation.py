@@ -1,16 +1,14 @@
-import httpx
-from datetime import datetime, UTC, timedelta
-from typing import List, Dict, Any, Optional
+import os
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 import structlog
-from sqlalchemy import select
+from github import Github
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import SessionLocal
 from app.models import Incident
-
-from github import Github
 
 logger = structlog.get_logger(__name__)
 

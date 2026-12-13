@@ -8,6 +8,9 @@ from app.deployment_correlation import correlate_incident_with_deployments, upda
 from github import Github
 
 @pytest.fixture
+async @pytest.fixture
+async @pytest.fixture
+async @pytest.fixture
 async def incident(session: AsyncSession):
     incident = Incident(
         title="Test Incident",
@@ -22,7 +25,9 @@ async def incident(session: AsyncSession):
     return incident
 
 @pytest.mark.asyncio
-aasync def test_correlation_no_deployments(session: AsyncSession, incident):
+@pytest.mark.asyncio
+a@pytest.mark.asyncio
+async def test_correlation_no_deployments(session: AsyncSession, incident):
     correlation = await correlate_incident_with_deployments(incident, session)
     assert correlation["correlating_deployments"] == []
     assert "No correlating deployments" in correlation["hypothesis"]
@@ -89,6 +94,7 @@ from app.deployment_correlation import correlate_incident_with_deployments, upda
 from github import Github
 
 @pytest.fixture
+async @pytest.fixture
 async def incident_factory(session: AsyncSession):
     def create(incident_data=None):
         data = incident_data or {

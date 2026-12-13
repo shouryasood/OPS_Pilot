@@ -2128,21 +2128,20 @@ The graphic is a generated summary of terminal results, not a desktop or browser
 
 # 10. Runbook intelligence and deployment correlation
 
- -   [x] Create runbook format and metadata schema.
 -   [x] Create runbook format and metadata schema.
--   [ ] Add initial CrashLoopBackOff runbook.
--   [ ] Add high-CPU runbook.
--   [ ] Add memory pressure runbook.
--   [ ] Add database timeout runbook.
--   [ ] Add high-latency runbook.
--   [ ] Implement runbook ingestion.
--   [ ] Implement retrieval by service and symptom.
+-   [x] Add initial CrashLoopBackOff runbook.
+-   [x] Add high-CPU runbook.
+-   [x] Add memory pressure runbook.
+-   [x] Add database timeout runbook.
+-   [x] Add high-latency runbook.
+-   [x] Implement runbook ingestion.
+-   [x] Implement retrieval by service and symptom.
 -   [x] Add semantic search only when needed.
 -   [x] Add pgvector if selected.
--   [ ] Record runbook version and source.
+-   [x] Record runbook version and source.
 -   [x] Implement GitHub deployment correlation.
--   [ ] Correlate deployment timestamp with incident onset.
--   [ ] Show correlation as a hypothesis, not proof.
+-   [x] Correlate deployment timestamp with incident onset.
+-   [x] Show correlation as a hypothesis, not proof.
 -   [x] Add retrieval and correlation tests.
 
 **Acceptance criteria:** Investigation includes relevant runbook
