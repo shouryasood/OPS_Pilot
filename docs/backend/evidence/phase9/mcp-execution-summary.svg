@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-labelledby="title desc">
+  <title id="title">OpsPilot Phase 9 MCP execution summary</title>
+  <desc id="desc">Generated evidence graphic summarizing successful lint, test, compilation, server discovery, and the remaining live-environment checks.</desc>
+  <rect width="1280" height="760" rx="24" fill="#ECEFF1"/>
+  <rect x="32" y="28" width="1216" height="704" rx="20" fill="#FFFFFF" stroke="#455A64" stroke-width="3"/>
+  <rect x="32" y="28" width="1216" height="92" rx="20" fill="#3949AB"/>
+  <path d="M32 100h1216v20H32z" fill="#3949AB"/>
+  <text x="72" y="84" fill="#FFFFFF" font-family="Arial,sans-serif" font-size="34" font-weight="700">Phase 9 · MCP integrations</text>
+  <text x="76" y="164" fill="#263238" font-family="Arial,sans-serif" font-size="23" font-weight="700">Local verification summary</text>
+  <rect x="72" y="190" width="1136" height="224" rx="14" fill="#263238"/>
+  <circle cx="104" cy="222" r="8" fill="#EF5350"/><circle cx="132" cy="222" r="8" fill="#FFCA28"/><circle cx="160" cy="222" r="8" fill="#66BB6A"/>
+  <text x="100" y="270" fill="#B9F6CA" font-family="Consolas,monospace" font-size="22">$ ruff check app mcp_servers tests migrations</text>
+  <text x="100" y="306" fill="#FFFFFF" font-family="Consolas,monospace" font-size="22">All checks passed</text>
+  <text x="100" y="350" fill="#B9F6CA" font-family="Consolas,monospace" font-size="22">$ pytest backend/tests</text>
+  <text x="100" y="386" fill="#FFFFFF" font-family="Consolas,monospace" font-size="22">31 passed · one upstream Starlette/httpx deprecation warning</text>
+  <text x="76" y="462" fill="#263238" font-family="Arial,sans-serif" font-size="23" font-weight="700">Three stdio servers · 11 registered tools · read-only scope</text>
+  <rect x="72" y="488" width="350" height="112" rx="12" fill="#ECEFF1" stroke="#455A64" stroke-width="2"/>
+  <text x="96" y="526" fill="#263238" font-family="Arial,sans-serif" font-size="21" font-weight="700">Kubernetes · 5 tools</text>
+  <text x="96" y="562" fill="#455A64" font-family="Arial,sans-serif" font-size="18">Namespace allowlist · API time caps</text>
+  <rect x="465" y="488" width="350" height="112" rx="12" fill="#FFF3E0" stroke="#F57C00" stroke-width="2"/>
+  <text x="489" y="526" fill="#E65100" font-family="Arial,sans-serif" font-size="21" font-weight="700">Observability · 3 tools</text>
+  <text x="489" y="562" fill="#7A3E00" font-family="Arial,sans-serif" font-size="18">Fixed PromQL · bounded Loki search</text>
+  <rect x="858" y="488" width="350" height="112" rx="12" fill="#E8EAF6" stroke="#3949AB" stroke-width="2"/>
+  <text x="882" y="526" fill="#1A237E" font-family="Arial,sans-serif" font-size="21" font-weight="700">Deployment · 3 tools</text>
+  <text x="882" y="562" fill="#3949AB" font-family="Arial,sans-serif" font-size="18">Configured repo only · GET requests</text>
+  <rect x="72" y="624" width="1136" height="76" rx="12" fill="#FFEBEE" stroke="#D32F2F" stroke-width="2"/>
+  <text x="96" y="656" fill="#B71C1C" font-family="Arial,sans-serif" font-size="19" font-weight="700">Pending live checks</text>
+  <text x="284" y="656" fill="#7F1D1D" font-family="Arial,sans-serif" font-size="18">Cluster RBAC application · configured GitHub token/API · provider-driven investigation</text>
+  <text x="96" y="685" fill="#7F1D1D" font-family="Arial,sans-serif" font-size="16">Generated from terminal test results; this is not a browser or desktop screenshot.</text>
+</svg>

@@ -1,0 +1,64 @@
+{
+  "id": "database-timeout",
+  "title": "Database Timeout Troubleshooting",
+  "version": "1.0.0",
+  "service": "payment-service",
+  "severity": "critical",
+  "symptoms": [
+    "Database query duration > 2 seconds",
+    "SQL timeout errors in logs",
+    "Connection pool exhaustion"
+  ],
+  "content": {
+    "description": "Steps to diagnose database timeout issues. Check connection pool, slow queries, and database health.",
+    "steps": [
+      {
+        "id": "check-connection-pool",
+        "title": "Check connection pool metrics",
+        "action": "check",
+        "command": "kubectl exec $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot -- cat /app/conf/application.yml | grep -i 'datasource'",
+        "expected_output": "Database connection pool configuration",
+        "description": "Verify pool size and timeout settings"
+      },
+      {
+        "id": "check-slow-queries",
+        "title": "Identify slow queries",
+        "action": "check",
+        "command": "kubectl logs $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --since=10m | grep -i 'duration'",
+        "expected_output": "Query durations and SQL statements",
+        "description": "Find queries exceeding threshold"
+      },
+      {
+        "id": "check-db-health",
+        "title": "Check database health",
+        "action": "check",
+        "command": "kubectl exec -it $(kubectl get pod -l app.kubernetes.io/name=postgres -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot -- pg_isready",
+        "expected_output": "Database ready status",
+        "description": "Confirm PostgreSQL is responsive"
+      },
+      {
+        "id": "restart-db-connection",
+        "title": "Restart database connection",
+        "action": "mitigate",
+        "command": "kubectl rollout restart deployment/payment-service -n opspilot",
+        "description": "Force new pods to refresh connection pool"
+      },
+      {
+        "id": "verify-recovery",
+        "title": "Verify database queries succeed",
+        "action": "verify",
+        "command": "curl -s -w '%{time_total}' http://payment-service.opspilot.svc.cluster.local/api/payments?amount=1",
+        "expected_output": "Response time < 2s",
+        "description": "Confirm API calls complete quickly"
+      }
+    ]
+  },
+  "metadata": {
+    "author": "OpsPilot Team",
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z",
+    "source": "https://github.com/shouryasood/OPS_Pilot/blob/main/backend/runbooks",
+    "tags": ["database", "timeout"],
+    "estimated_resolution_mins": 10
+  }
+}

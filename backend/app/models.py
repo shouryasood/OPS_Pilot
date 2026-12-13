@@ -147,6 +147,7 @@ class Investigation(Base):
     )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     summary: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str | None] = mapped_column(String(32))
     model: Mapped[str | None] = mapped_column(String(120))
     prompt_version: Mapped[str | None] = mapped_column(String(80))
     input_tokens: Mapped[int | None] = mapped_column(Integer)
@@ -197,6 +198,32 @@ class RootCauseHypothesis(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    # Runbook models
+    class Runbook(Base):
+        __tablename__ = "runbooks"
+        __table_args__ = (
+            Index("ix_runbooks_service", "service"),
+            Index("ix_runbooks_title", "title"),
+        )
+
+        id: Mapped[str] = mapped_column(String(64), primary_key=True)
+        title: Mapped[str] = mapped_column(String(200), nullable=False)
+        service: Mapped[str] = mapped_column(String(120), nullable=False)
+        severity: Mapped[str] = mapped_column(String(16), nullable=False)
+        content: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+        metadata: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+        version: Mapped[str] = mapped_column(String(20), nullable=False)
+        created_at: Mapped[datetime] = mapped_column(
+            DateTime(timezone=True), server_default=func.now()
+        )
+        updated_at: Mapped[datetime] = mapped_column(
+            DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+        )
+        # For pgvector search if available
+        embedding: Mapped[list[float]] = mapped_column(JSON, nullable=True)
+
+        def __repr__(self):
+            return f"<Runbook id={self.id} title={self.title}>"
     incident_id: Mapped[UUID] = mapped_column(
         ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False
     )
@@ -226,6 +253,7 @@ class RemediationPlan(Base):
     action_type: Mapped[str] = mapped_column(String(80), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     parameters: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    payload_hash: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="proposed")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -253,12 +281,17 @@ class Approval(Base):
     )
     requested_by: Mapped[str] = mapped_column(String(120), nullable=False)
     decided_by: Mapped[str | None] = mapped_column(String(120))
+    approver_role: Mapped[str | None] = mapped_column(String(50))
     decision: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    payload_hash: Mapped[str | None] = mapped_column(String(64))
     rationale: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[str | None] = mapped_column(String(120))
     plan: Mapped[RemediationPlan] = relationship(back_populates="approvals")
 
 
@@ -281,6 +314,7 @@ class Execution(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     plan: Mapped[RemediationPlan] = relationship(back_populates="executions")
 

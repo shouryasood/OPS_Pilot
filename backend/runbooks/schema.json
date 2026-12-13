@@ -1,0 +1,92 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Runbook Schema",
+  "description": "Schema for OpsPilot runbooks containing troubleshooting procedures",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "version",
+    "service",
+    "content",
+    "metadata"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+      "description": "Unique identifier for the runbook"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Human-readable title of the runbook"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\d+\.\d+$",
+      "description": "Semantic version of the runbook"
+    },
+    "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Service name this runbook applies to"
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["critical", "high", "medium", "low"],
+      "description": "Severity level this runbook is intended for"
+    },
+    "symptoms": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "description": "List of symptoms this runbook addresses"
+    },
+    "content": {
+      "type": "object",
+      "description": "Runbook content sections",
+      "properties": {
+        "description": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string"},
+              "title": {"type": "string", "minLength": 1},
+              "action": {"type": "string", "enum": ["check", "mitigate", "verify"], "description": "Type of step"},
+              "command": {"type": "string"},
+              "expected_output": {"type": "string"},
+              "description": {"type": "string"}
+            },
+            "required": ["id", "title"]
+          }
+      },
+      "required": []
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "author": {"type": "string"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "source": {"type": "string", "description": "Source repository or documentation URL"},
+        "tags": {"type": "array", "items": {"type": "string"}},
+        "estimated_resolution_mins": {"type": "integer", "minimum": 0},
+    "version": {"type": "string", "description": "Runbook version"},
+    "source": {"type": "string", "description": "Source repository or documentation URL"}
+      },
+      "required": ["author", "created_at", "source"]
+    }
+  },
+  "additionalProperties": false
+}
+}

@@ -1,0 +1,73 @@
+{
+  "id": "crashloopbackoff",
+  "title": "CrashLoopBackOff Troubleshooting",
+  "version": "1.0.0",
+  "service": "payment-service",
+  "severity": "critical",
+  "symptoms": [
+    "Pod repeatedly crashes and restarts",
+    "CrashLoopBackOff status in Kubernetes",
+    "Container exit code 1 or non-zero"
+  ],
+  "content": {
+    "description": "Steps to diagnose and resolve CrashLoopBackOff incidents. Focus on application logs, config, and resource limits.",
+    "steps": [
+      {
+        "id": "check-logs",
+        "title": "Check recent pod logs",
+        "action": "check",
+        "command": "kubectl logs $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --tail=50",
+        "expected_output": "Application error messages or stack traces",
+        "description": "Examine the last 50 lines of the failing container"
+      },
+      {
+        "id": "check-config",
+        "title": "Validate container configuration",
+        "action": "check",
+        "command": "kubectl get pod $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot -o yaml",
+        "expected_output": "Container image, resource requests/limits, environment variables",
+        "description": "Verify the pod spec matches expected configuration"
+      },
+      {
+        "id": "check-events",
+        "title": "Check pod events",
+        "action": "check",
+        "command": "kubectl describe pod $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot",
+        "expected_output": "Recent events showing crash reasons",
+        "description": "Look for CrashLoopBackOff events and exit codes"
+      },
+      {
+        "id": "resource-check",
+        "title": "Check resource limits",
+        "action": "check",
+        "command": "kubectl get pod $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot -o jsonpath='{.spec.containers[0].resources}'",
+        "expected_output": "Requests and limits for CPU/memory",
+        "description": "Ensure resources are adequate for the workload"
+      },
+      {
+        "id": "restart-pod",
+        "title": "Restart pod (if safe)",
+        "action": "mitigate",
+        "command": "kubectl rollout restart deployment/payment-service -n opspilot",
+        "expected_output": "Deployment rollout initiated",
+        "description": "Force a new rollout if configuration changed"
+      },
+      {
+        "id": "verify-recovery",
+        "title": "Verify service health",
+        "action": "verify",
+        "command": "curl -s http://payment-service.opspilot.svc.cluster.local/health",
+        "expected_output": "HTTP 200 OK",
+        "description": "Confirm the service responds to health checks"
+      }
+    ]
+  },
+  "metadata": {
+    "author": "OpsPilot Team",
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z",
+    "source": "https://github.com/shouryasood/OPS_Pilot/blob/main/backend/runbooks",
+    "tags": ["kubernetes", "pod", "crash"],
+    "estimated_resolution_mins": 15
+  }
+}

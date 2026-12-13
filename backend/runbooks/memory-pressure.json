@@ -1,0 +1,65 @@
+{
+  "id": "memory-pressure",
+  "title": "Memory Pressure Troubleshooting",
+  "version": "1.0.0",
+  "service": "payment-service",
+  "severity": "high",
+  "symptoms": [
+    "Memory usage > 90% for > 2 minutes",
+    "OutOfMemoryError in logs",
+    "Garbage collection pressure"
+  ],
+  "content": {
+    "description": "Steps to diagnose memory pressure. Check heap usage, GC metrics, and identify memory leaks.",
+    "steps": [
+      {
+        "id": "check-memory-metrics",
+        "title": "Review memory metrics",
+        "action": "check",
+        "command": "kubectl top pod $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --containers",
+        "expected_output": "Memory usage and limits",
+        "description": "Verify memory exceeds threshold"
+      },
+      {
+        "id": "check-jvm-heap",
+        "title": "Check JVM heap usage",
+        "action": "check",
+        "command": "kubectl exec $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot -- jstat -gc $(pgrep -f payment-service)",
+        "expected_output": "GC statistics and heap usage",
+        "description": "Monitor garbage collection behavior"
+      },
+      {
+        "id": "check-memory-leak",
+        "title": "Check for memory leaks",
+        "action": "check",
+        "command": "kubectl logs $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --since=10m | grep -i 'outofmemory'",
+        "expected_output": "OutOfMemoryError entries",
+        "description": "Search for OOM errors in recent logs"
+      },
+      {
+        "id": "restart-service",
+        "title": "Restart service (if OOM)",
+        "action": "mitigate",
+        "command": "kubectl rollout restart deployment/payment-service -n opspilot",
+        "description": "Force new pods to clear memory"
+      },
+      {
+        "id": "verify-recovery",
+        "title": "Verify memory normalized",
+        "action": "verify",
+        "command": "kubectl top pod $(kubectl get pod -l app.kubernetes.io/name=payment-service -c payment-service -n opspilot -o jsonpath='{.items[0].metadata.name}') -n opspilot --containers",
+        "expected_output": "Memory usage < 90%",
+        "description": "Confirm memory usage returned to normal"
+      }
+    ]
+  },
+  "metadata": {
+    "author": "OpsPilot Team",
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z",
+    "source": "https://github.com/shouryasood/OPS_Pilot/blob/main/backend/runbooks",
+    "tags": ["memory", "jvm"],
+    "description": "",
+    "estimated_resolution_mins": 10
+  }
+}

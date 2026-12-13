@@ -13,6 +13,8 @@ Requires-Dist: alembic<2.0,>=1.14
 Requires-Dist: redis<7.0,>=5.2
 Requires-Dist: anthropic<1.0,>=0.75
 Requires-Dist: httpx<1.0,>=0.27
+Requires-Dist: mcp<2.0,>=1.28
+Requires-Dist: kubernetes-asyncio<34,>=30
 Provides-Extra: dev
 Requires-Dist: aiosqlite<1.0,>=0.20; extra == "dev"
 Requires-Dist: httpx<1.0,>=0.27; extra == "dev"

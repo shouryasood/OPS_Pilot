@@ -8,6 +8,8 @@ alembic<2.0,>=1.14
 redis<7.0,>=5.2
 anthropic<1.0,>=0.75
 httpx<1.0,>=0.27
+mcp<2.0,>=1.28
+kubernetes-asyncio<34,>=30
 
 [dev]
 aiosqlite<1.0,>=0.20

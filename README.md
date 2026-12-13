@@ -15,12 +15,14 @@ proposes controlled remediation with human approval.**
 > Project status: active development. The local kind cluster, sample
 > payment service, Phase 4 observability stack, Phase 5 failure
 > simulations, Phase 6 backend/domain foundation, and Phase 7 Alertmanager
-> integration have been implemented and verified. A Prometheus-generated
+> integration, and the Phase 9 read-only MCP foundation have been implemented. A Prometheus-generated
 > payment alert created a durable incident and investigation, and repeated
 > webhook delivery was deduplicated. All 16 backend tests and Ruff passed.
-> Other capabilities described here remain target design unless explicitly
-> marked as implemented; architecture and acceptance criteria alone do not
-> show that a feature is working.
+> MCP stdio server discovery, bounded contracts, and reconnect behavior have
+> targeted test coverage. Live Kubernetes RBAC, external GitHub API access,
+> and provider-driven tool use still require local configuration and runtime
+> verification. Other capabilities described here remain target design unless
+> explicitly marked as implemented.
 ------------------------------------------------------------------------
 
 ## Table of contents
@@ -34,6 +36,43 @@ proposes controlled remediation with human approval.**
 -   [7. Data model](#7-data-model)
 -   [8. API design](#8-api-design)
 -   [9. Claude integration](#9-claude-integration)
+## 10. MCP and integration design
+
+### 10. Runbook Intelligence and Deployment Correlation
+### 10.3 Kubernetes MCP Tools
+- [x] Pod status inspection with resource limits
+- [x] Deployment status with rollout status
+- [x] Kubernetes events filtering by kind and reason
+- [x] Container log streaming with tail and since parameters
+- [x] Node health metrics and conditions
+- [x] Namespace allowlist validation
+- [x] Read-only RBAC enforcement
+
+Runbook intelligence provides contextual troubleshooting guidance during incidents. OpsPilot retrieves relevant runbooks based on service, symptoms, or semantic similarity using pgvector embeddings.
+
+#### 10.1 Runbook Features
+- <co>[x] JSON schema validation for all runbooks</co: 4:[0]>
+- <co>[x] Versioned runbook storage in PostgreSQL</co: 4:[0]>
+- <co>[x] Service and symptom-based retrieval</co: 4:[0]>
+- <co>[x] Semantic search via pgvector (fallback to text search)</co: 4:[0]>
+- <co>[x] Metadata with author, source, estimated resolution time</co: 4:[0]>
+- <co>[x] Integration with Claude investigation workflow</co: 4:[0]>
+
+#### 10.2 Deployment Correlation
+- <co>[x] GitHub deployment API integration</co: 4:[0]>
+- <co>[x] Incident-deployment time window analysis (2 hours prior)</co: 4:[0]>
+- <co>[x] Correlation hypothesis generation</co: 4:[0]>
+- <co>[x] Commit context retrieval for correlated deployments</co: 4:[0]>
+- <co>[x] Integration with incident metadata</co: 4:[0]>
+
+#### 10.3 Implementation Status
+- Runbook schema defined in `backend/runbooks/schema.json`
+- 5 operational runbooks created: CrashLoopBackOff, HighCPU, MemoryPressure, DatabaseTimeout, HighLatency
+- Database migration `0005_runbooks.py` applied
+- Tests implemented in `backend/tests/test_runbooks.py`
+- Deployment correlation module in `backend/app/deployment_correlation.py`
+- Integration with incident workflow through MCP tools
+MCP provides validated, read-only access to Kubernetes, observability, and GitHub tools through stdio servers. Each MCP tool implements bounded contracts with input validation, rate limiting, and audit logging.
 -   [10. MCP and integration design](#10-mcp-and-integration-design)
 -   [11. Remediation safety model](#11-remediation-safety-model)
 -   [12. Local infrastructure and
@@ -85,7 +124,8 @@ OpsPilot aims to provide one incident investigation workflow that:
 
 A payment API begins returning HTTP 5xx responses. OpsPilot receives an
 Alertmanager webhook, checks Kubernetes pod health, queries Prometheus,
-searches Loki logs, and inspects recent deployment metadata. Claude
+searches Loki logs, and inspects recent deployment metadata. Investigations
+support an explicitly selected Anthropic Claude or Meta Model API provider.
 correlates the evidence and reports a possible database connection-pool
 exhaustion following a release. The report includes evidence,
 alternative explanations, confidence and verification steps. An engineer
@@ -646,9 +686,12 @@ Example contract:
 }
 ```
 
-The example is a design contract, not a complete MCP implementation.
-Enforce the same policy in the backend even if an MCP server also
-validates inputs.
+The MCP servers and backend authorization path are implemented in
+`backend/mcp_servers/` and covered by local contract tests. Kubernetes access
+uses the dedicated read-only ServiceAccount defined in
+`infrastructure/rbac/mcp-readonly.yaml`; apply that manifest before enabling
+the worker's Kubernetes integration. These tests validate server startup and
+contracts, but do not replace live cluster authorization checks.
 
 ### 5.5 Claude tool-use loop
 
@@ -1009,6 +1052,15 @@ For local development, use MCP clients in the backend to connect to
 local MCP servers, such as STDIO processes. The backend owns identity,
 authorization, audit and tool lifecycle.
 
+The current implementation registers 11 read-only tools across three local
+stdio servers. Kubernetes access is restricted to four project namespaces;
+Prometheus queries use named query templates instead of arbitrary PromQL;
+Loki searches cap their time window and result size; GitHub metadata is
+restricted to the configured repository and GET requests. Outputs are
+bounded and redacted before evidence persistence. See [Phase 9 setup and
+verification in TODO.md](TODO.md#phase-9-setup-and-verification-powershell)
+for local commands and environment-dependent checks.
+
 ``` mermaid
 flowchart LR
     API[FastAPI / Orchestrator]
@@ -1217,10 +1269,12 @@ opspilot-ai-sre-platform/
 ├── frontend/
 │   ├── package.json
 │   └── src/
-├── mcp-servers/
-│   ├── kubernetes/
-│   ├── observability/
-│   └── deployment/
+├── backend/mcp_servers/
+│   ├── kubernetes/server.py
+│   ├── observability/server.py
+│   ├── deployment/server.py
+│   ├── client_manager.py
+│   └── policy.py
 ├── infrastructure/
 │   ├── kind/
 │   ├── helm/
@@ -1776,6 +1830,10 @@ mocked tests are implemented. A real provider-backed investigation remains
 pending local Anthropic API access; no API credential is committed.
 Use the [masked local credential setup helper](scripts/backend/configure-claude-secret.ps1)
 and follow the provider-verification steps in TODO.md after configuring it.
+The supplied Free Claude Code project routes requests to supported
+providers; it does not issue Anthropic API keys. Anthropic API access and
+current billing options are described in the [official key guide](https://platform.claude.com/docs/en/get-api-key)
+and [pricing documentation](https://platform.claude.com/docs/en/about-claude/pricing).
 
 ![Phase 8 live local service status and Claude integration boundary](docs/backend/evidence/phase8-runtime-status.svg)
 
@@ -1807,68 +1865,50 @@ this design document.
 
 ## 19. Configuration reference
 
-Keep configuration external to code. Validate required values at
-startup.
+Incident investigations support two explicit providers. Set
+`OPSPILOT_BACKEND_AI_PROVIDER=meta` or `anthropic`; the worker selects only
+that provider's key and model. Provider keys stay in the ignored local
+`.env` file and are mapped by the setup helper into the namespace-local
+`ai-credentials` Secret. Do not commit `.env` or place real keys in
+`.env.example`.
 
-  -----------------------------------------------------------------------
-  Variable                            Purpose
-  ----------------------------------- -----------------------------------
-  `APP_ENV`                           Environment name
+| 🔵 Provider selection | Setting | Default / purpose |
+|---|---|---|
+| Provider | `OPSPILOT_BACKEND_AI_PROVIDER` | `anthropic` or `meta` |
+| Anthropic | `OPSPILOT_BACKEND_ANTHROPIC_API_KEY` | Claude API key |
+| Anthropic | `OPSPILOT_BACKEND_ANTHROPIC_MODEL` | `claude-opus-5-5` |
+| Meta | `OPSPILOT_BACKEND_META_API_KEY` | Meta Model API key |
+| Meta | `OPSPILOT_BACKEND_META_MODEL` | `muse-spark-1.3` |
+| Cost guard | `OPSPILOT_BACKEND_AI_MAX_COST_USD` | Per-incident estimate ceiling, `$1.00` |
+| Provider rates | `OPSPILOT_BACKEND_*_USD_PER_MILLION_TOKENS` | Defaults in `.env.example`; adjust if pricing/mode changes |
 
-  `APP_NAME`                          Application identifier
+Start by copying `.env.example` to `.env`, put the key under the provider
+selected by `AI_PROVIDER`, and configure the Kubernetes Secret and worker:
 
-  `DATABASE_URL`                      PostgreSQL connection
-
-  `REDIS_URL`                         Background queue connection
-
-  `ANTHROPIC_API_KEY`                 Claude API credential
-
-  `ANTHROPIC_MODEL`                   Configured model identifier
-
-  `MAX_INVESTIGATION_STEPS`           Maximum model/tool loop iterations
-
-  `MAX_TOOL_CALLS`                    Maximum tool calls per
-                                      investigation
-
-  `MAX_LOG_LINES`                     Maximum log lines returned per
-                                      query
-
-  `MAX_INCIDENT_COST_USD`             Estimated cost ceiling
-
-  `ENABLE_AUTO_REMEDIATION`           Global remediation feature flag;
-                                      default false
-
-  `REQUIRE_HUMAN_APPROVAL`            Require approval for write actions;
-                                      default true
-
-  `LOG_LEVEL`                         Application logging level
-
-  `OTEL_EXPORTER_OTLP_ENDPOINT`       Optional OpenTelemetry endpoint
-  -----------------------------------------------------------------------
-
-Example `.env.example`:
-
-``` dotenv
-APP_ENV=development
-APP_NAME=opspilot
-DATABASE_URL=postgresql+psycopg://opspilot:CHANGE_ME@localhost:5432/opspilot
-REDIS_URL=redis://localhost:6379/0
-
-ANTHROPIC_API_KEY=
-ANTHROPIC_MODEL=
-
-MAX_INVESTIGATION_STEPS=15
-MAX_TOOL_CALLS=30
-MAX_LOG_LINES=100
-MAX_INCIDENT_COST_USD=0.50
-
-ENABLE_AUTO_REMEDIATION=false
-REQUIRE_HUMAN_APPROVAL=true
-LOG_LEVEL=INFO
+```powershell
+Copy-Item .env.example .env
+# Edit .env locally; set AI_PROVIDER=meta and META_API_KEY, or choose anthropic.
+docker build -t opspilot/backend:0.1.0 -f backend/Dockerfile backend
+kind load docker-image opspilot/backend:0.1.0 --name opspilot
+kubectl apply -f infrastructure/data/ai-provider-config.yaml
+kubectl apply -f infrastructure/data/backend.yaml
+# Keep the PostgreSQL port-forward on localhost:5433 running for migration.
+.\scripts\backend\run-migrations.ps1
+.\scripts\backend\configure-ai-provider.ps1
 ```
 
-The sample database URL is illustrative. Configure credentials and
-service names to match your actual deployment.
+For Meta, use the Anthropic-compatible Messages endpoint through the SDK;
+the configured base URL is `https://api.meta.ai` and the default model is
+`muse-spark-1.3`. Meta Model API is pay-as-you-go, so any promotional/free
+credits are account-specific. Current standard Muse Spark rates are $1.25
+per million input tokens and $4.25 per million output tokens; check the
+[Meta pricing and rate limits](https://dev.meta.ai/docs/pricing-rate-limits)
+page before a live run. See the [Meta quickstart](https://dev.meta.ai/docs/quickstart)
+and [authentication guide](https://dev.meta.ai/docs/authentication). For Claude,
+create a key in the [Anthropic Console](https://platform.claude.com/).
+
+The full safe local template is tracked in `.env.example`; the live `.env`
+is ignored by Git.
 
 ------------------------------------------------------------------------
 

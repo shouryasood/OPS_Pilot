@@ -1,19 +1,19 @@
-"""Bounded, read-only Claude incident investigations."""
+"""Bounded, read-only AI-assisted incident investigations."""
 
 import asyncio
 import json
 import re
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 import structlog
 from anthropic import APIError, AsyncAnthropic
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,10 +29,12 @@ from app.models import (
     RootCauseHypothesis,
 )
 from app.queue import enqueue_investigation
+from mcp_servers.client_manager import MCPToolManager
+from mcp_servers.policy import ALLOWED_NAMESPACES
 
 logger = structlog.get_logger("opspilot.investigation")
 router = APIRouter(prefix="/api/v1/incidents", tags=["investigations"])
-PROMPT_VERSION = "sre-investigator-v1"
+PROMPT_VERSION = "sre-investigator-v2"
 SECRET_PATTERN = re.compile(
     r"(?i)(api[_-]?key|token|password|authorization|cookie)\s*[:=]\s*[^\s,;]+"
 )
@@ -41,28 +43,97 @@ SENSITIVE_FIELD_PATTERN = re.compile(
 )
 
 METRIC_SIGNALS = {
-    "http_5xx_rate": (
-        'sum(rate(http_requests_total{namespace="demo-app",'
-        'service="payment-service",status="5xx"}[5m]))'
-    ),
-    "request_latency_p95": (
-        "histogram_quantile(0.95,sum by (le) "
-        '(rate(http_request_duration_highr_seconds_bucket{namespace="demo-app",'
-        'service="payment-service"}[5m])))'
-    ),
-    "container_restarts": (
-        'max(kube_pod_container_status_restarts_total{namespace="demo-app",'
-        'container="payment-service"})'
-    ),
+    "http_5xx_rate",
+    "request_rate",
+    "request_latency_p95",
+    "container_restarts",
+    "payment_up",
 }
 
 TOOLS = [
     {
-        "name": "query_metrics",
-        "description": "Query one fixed, read-only payment-service health signal.",
+        "name": "get_pod_status",
+        "description": (
+            "Get readiness and restart state for one pod in an allowed namespace."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {"signal": {"type": "string", "enum": list(METRIC_SIGNALS)}},
+            "properties": {
+                "namespace": {"type": "string", "enum": sorted(ALLOWED_NAMESPACES)},
+                "pod_name": {"type": "string"},
+            },
+            "required": ["namespace", "pod_name"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_deployment_status",
+        "description": (
+            "Read deployment replica availability in an allowed namespace."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "namespace": {"type": "string", "enum": sorted(ALLOWED_NAMESPACES)},
+                "deployment_name": {"type": "string"},
+            },
+            "required": ["namespace", "deployment_name"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_namespace_events",
+        "description": "Read recent Kubernetes events from an allowed namespace.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "namespace": {"type": "string", "enum": sorted(ALLOWED_NAMESPACES)},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+            },
+            "required": ["namespace"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_container_logs",
+        "description": (
+            "Read a bounded tail of one pod container's logs in an allowed namespace."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "namespace": {"type": "string", "enum": sorted(ALLOWED_NAMESPACES)},
+                "pod_name": {"type": "string"},
+                "container_name": {"type": "string"},
+                "tail_lines": {"type": "integer", "minimum": 1, "maximum": 200},
+            },
+            "required": ["namespace", "pod_name"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_node_health",
+        "description": (
+            "Read node readiness and pressure; the tool cannot change nodes."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "query_metrics",
+        "description": (
+            "Query one allowlisted Prometheus signal over at most 60 minutes."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "signal": {"type": "string", "enum": sorted(METRIC_SIGNALS)},
+                "range_minutes": {"type": "integer", "minimum": 1, "maximum": 60},
+                "step_seconds": {"type": "integer", "minimum": 15, "maximum": 120},
+            },
             "required": ["signal"],
             "additionalProperties": False,
         },
@@ -70,14 +141,57 @@ TOOLS = [
     {
         "name": "search_logs",
         "description": (
-            "Search recent structured payment-service logs for at most one hour."
+            "Search bounded logs in an allowed namespace (up to 60 minutes, 100 lines)."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "lookback_minutes": {"type": "integer", "minimum": 1, "maximum": 60}
+                "namespace": {"type": "string", "enum": sorted(ALLOWED_NAMESPACES)},
+                "lookback_minutes": {"type": "integer", "minimum": 1, "maximum": 60},
+                "max_lines": {"type": "integer", "minimum": 1, "maximum": 100},
+                "search_term": {"type": "string", "maxLength": 200},
             },
-            "required": ["lookback_minutes"],
+            "required": ["namespace"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "active_alerts",
+        "description": "Read current firing Prometheus alerts, capped at 100.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "workflow_history",
+        "description": (
+            "Read recent workflow run metadata for the configured repository only."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 20}},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "release_metadata",
+        "description": "Read release metadata for the configured repository only.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 20}},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "commit_metadata",
+        "description": (
+            "Read recent commit metadata for the configured repository only."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 20}},
             "additionalProperties": False,
         },
     },
@@ -88,12 +202,63 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class NamespaceToolInput(StrictModel):
+    namespace: str
+
+    @field_validator("namespace")
+    @classmethod
+    def namespace_is_allowed(cls, value: str) -> str:
+        if value not in ALLOWED_NAMESPACES:
+            raise ValueError("namespace is outside the MCP allowlist")
+        return value
+
+
+class PodStatusInput(NamespaceToolInput):
+    pod_name: str = Field(pattern=r"^[a-z0-9]([-.a-z0-9]{0,251}[a-z0-9])?$")
+
+
+class DeploymentStatusInput(NamespaceToolInput):
+    deployment_name: str = Field(pattern=r"^[a-z0-9]([-.a-z0-9]{0,251}[a-z0-9])?$")
+
+
+class NamespaceEventsInput(NamespaceToolInput):
+    limit: int = Field(default=30, ge=1, le=100)
+
+
+class ContainerLogsInput(NamespaceToolInput):
+    pod_name: str = Field(pattern=r"^[a-z0-9]([-.a-z0-9]{0,251}[a-z0-9])?$")
+    container_name: str = Field(default="", max_length=253)
+    tail_lines: int = Field(default=100, ge=1, le=200)
+
+
+class NodeHealthInput(StrictModel):
+    pass
+
+
 class MetricToolInput(StrictModel):
-    signal: Literal["http_5xx_rate", "request_latency_p95", "container_restarts"]
+    signal: Literal[
+        "http_5xx_rate",
+        "request_rate",
+        "request_latency_p95",
+        "container_restarts",
+        "payment_up",
+    ]
+    range_minutes: int = Field(default=15, ge=1, le=60)
+    step_seconds: int = Field(default=30, ge=15, le=120)
 
 
-class LogToolInput(StrictModel):
-    lookback_minutes: int = Field(ge=1, le=60)
+class LogToolInput(NamespaceToolInput):
+    lookback_minutes: int = Field(default=15, ge=1, le=60)
+    max_lines: int = Field(default=50, ge=1, le=100)
+    search_term: str = Field(default="", max_length=200)
+
+
+class ActiveAlertsInput(StrictModel):
+    limit: int = Field(default=50, ge=1, le=100)
+
+
+class GitHubMetadataInput(StrictModel):
+    limit: int = Field(default=10, ge=1, le=20)
 
 
 class Observation(StrictModel):
@@ -143,6 +308,7 @@ class InvestigationOut(StrictModel):
     id: UUID
     status: str
     summary: str | None
+    provider: str | None
     model: str | None
     prompt_version: str | None
     input_tokens: int | None
@@ -191,13 +357,31 @@ def redact_untrusted_value(value: object) -> object:
     return value
 
 
-def validate_tool_input(name: str, raw: object) -> BaseModel:
-    """Validate a model tool request against the strict read-only allowlist."""
-    if name == "query_metrics":
-        return MetricToolInput.model_validate(raw)
-    if name == "search_logs":
-        return LogToolInput.model_validate(raw)
-    raise InvestigationError("tool_not_allowed", "Requested tool is not allowed")
+def validate_tool_input(
+    name: str, raw: object, allowed_namespaces: frozenset[str] = ALLOWED_NAMESPACES
+) -> BaseModel:
+    """Validate tool parameters against strict schemas and namespace authorization."""
+    schemas = {
+        "get_pod_status": PodStatusInput,
+        "get_deployment_status": DeploymentStatusInput,
+        "get_namespace_events": NamespaceEventsInput,
+        "get_container_logs": ContainerLogsInput,
+        "get_node_health": NodeHealthInput,
+        "query_metrics": MetricToolInput,
+        "search_logs": LogToolInput,
+        "active_alerts": ActiveAlertsInput,
+        "workflow_history": GitHubMetadataInput,
+        "release_metadata": GitHubMetadataInput,
+        "commit_metadata": GitHubMetadataInput,
+    }
+    schema = schemas.get(name)
+    if schema is None:
+        raise InvestigationError("tool_not_allowed", "Requested tool is not allowed")
+    parsed = schema.model_validate(raw)
+    namespace = getattr(parsed, "namespace", None)
+    if namespace is not None and namespace not in allowed_namespaces:
+        raise InvestigationError("tool_not_authorized", "Namespace is not authorized")
+    return parsed
 
 
 def report_from_text(raw: str, evidence_ids: set[str]) -> InvestigationReport:
@@ -205,7 +389,7 @@ def report_from_text(raw: str, evidence_ids: set[str]) -> InvestigationReport:
         report = InvestigationReport.model_validate_json(raw.strip())
     except (ValidationError, ValueError) as exc:
         raise InvestigationError(
-            "invalid_report", "Claude returned an invalid report"
+            "invalid_report", "AI provider returned an invalid report"
         ) from exc
     referenced = {
         evidence_id
@@ -233,114 +417,51 @@ def report_from_text(raw: str, evidence_ids: set[str]) -> InvestigationReport:
 
 def estimated_cost(input_tokens: int, output_tokens: int, settings: Settings) -> float:
     return (
-        input_tokens * settings.claude_input_usd_per_million_tokens
-        + output_tokens * settings.claude_output_usd_per_million_tokens
+        input_tokens * settings.active_ai_input_rate
+        + output_tokens * settings.active_ai_output_rate
     ) / 1_000_000
 
 
 def preflight_budget(prompt: str, context: str, settings: Settings) -> None:
     estimated_input = max(1, (len(prompt) + len(context) + 3) // 4)
-    if estimated_input > settings.claude_max_input_tokens:
+    if estimated_input > settings.ai_max_input_tokens:
         raise InvestigationError(
             "input_limit", "Investigation context exceeds input limit"
         )
-    estimated = estimated_cost(
-        estimated_input, settings.claude_max_output_tokens, settings
-    )
-    if estimated > settings.claude_max_cost_usd:
+    estimated = estimated_cost(estimated_input, settings.ai_max_output_tokens, settings)
+    if estimated > settings.ai_max_cost_usd:
         raise InvestigationError("cost_limit", "Estimated request exceeds cost limit")
 
 
-class ReadOnlyEvidenceTools:
-    """Fixed PromQL and LogQL adapters; no arbitrary query or write operation."""
-
-    def __init__(self, settings: Settings):
-        self.settings = settings
-        self.audit_calls: list[dict] = []
-
-    async def execute(self, name: str, raw_input: object) -> dict:
-        validated = validate_tool_input(name, raw_input)
-        evidence_id = str(uuid4())
-        if isinstance(validated, MetricToolInput):
-            return await self._query_metrics(evidence_id, validated.signal)
-        return await self._search_logs(evidence_id, validated.lookback_minutes)
-
-    async def _query_metrics(self, evidence_id: str, signal: str) -> dict:
-        async with httpx.AsyncClient(timeout=5) as client:
-            response = await client.get(
-                f"{self.settings.prometheus_url.rstrip('/')}/api/v1/query",
-                params={"query": METRIC_SIGNALS[signal]},
-            )
-            response.raise_for_status()
-        payload = response.json()
-        if payload.get("status") != "success":
-            raise InvestigationError("metrics_unavailable", "Metrics query failed")
-        return redact_untrusted_value(
-            {
-                "evidence_id": evidence_id,
-                "kind": "prometheus_query",
-                "source": "prometheus",
-                "signal": signal,
-                "result": payload.get("data", {}).get("result", [])[:10],
-            }
-        )
-
-    async def _search_logs(self, evidence_id: str, lookback_minutes: int) -> dict:
-        now = datetime.now(UTC)
-        query = '{namespace="demo-app",container="payment-service"} | json'
-        async with httpx.AsyncClient(timeout=5) as client:
-            response = await client.get(
-                f"{self.settings.loki_url.rstrip('/')}/loki/api/v1/query_range",
-                params={
-                    "query": query,
-                    "start": str(
-                        int(
-                            (now - timedelta(minutes=lookback_minutes)).timestamp()
-                            * 1e9
-                        )
-                    ),
-                    "end": str(int(now.timestamp() * 1e9)),
-                    "limit": "50",
-                },
-            )
-            response.raise_for_status()
-        payload = response.json()
-        bounded = [
-            {
-                "stream": redact_untrusted_value(stream.get("stream", {})),
-                "values": redact_untrusted_value(stream.get("values", [])[:10]),
-            }
-            for stream in payload.get("data", {}).get("result", [])[:10]
-        ]
-        return {
-            "evidence_id": evidence_id,
-            "kind": "loki_query",
-            "source": "loki",
-            "lookback_minutes": lookback_minutes,
-            "result": bounded,
-        }
+# Kept as an alias for caller compatibility; all tool calls now use MCP stdio.
+ReadOnlyEvidenceTools = MCPToolManager
 
 
 async def request_report(
     context: dict,
     settings: Settings,
-    tools: ReadOnlyEvidenceTools,
+    tools: MCPToolManager,
     client: object | None = None,
 ) -> tuple[InvestigationReport, list[dict], int, int, float]:
-    if not settings.claude_api_key:
+    if not settings.active_ai_api_key:
         raise InvestigationError(
-            "claude_not_configured", "Claude API key is not configured"
+            "ai_provider_not_configured",
+            f"{settings.ai_provider} API key is not configured",
         )
-    prompt = (Path(__file__).parent / "prompts" / "sre_investigator_v1.md").read_text(
+    prompt = (Path(__file__).parent / "prompts" / "sre_investigator_v2.md").read_text(
         encoding="utf-8"
     )
     safe_context = json.dumps(context, sort_keys=True, default=str)
     preflight_budget(prompt, safe_context, settings)
-    anthropic_client = client or AsyncAnthropic(
-        api_key=settings.claude_api_key,
-        timeout=settings.claude_timeout_seconds,
-        max_retries=2,
-    )
+    client_options = {
+        "api_key": settings.active_ai_api_key,
+        "timeout": settings.ai_timeout_seconds,
+        "max_retries": 2,
+    }
+    if settings.ai_provider == "meta":
+        # Meta's Messages API is compatible with the Anthropic SDK.
+        client_options["base_url"] = "https://api.meta.ai"
+    anthropic_client = client or AsyncAnthropic(**client_options)
     messages: list[dict] = [
         {
             "role": "user",
@@ -351,10 +472,10 @@ async def request_report(
     input_tokens = 0
     output_tokens = 0
     tool_calls = 0
-    deadline = time.monotonic() + settings.claude_wall_clock_seconds
+    deadline = time.monotonic() + settings.ai_wall_clock_seconds
     try:
-        async with asyncio.timeout(settings.claude_wall_clock_seconds):
-            for _turn in range(settings.claude_max_turns):
+        async with asyncio.timeout(settings.ai_wall_clock_seconds):
+            for _turn in range(settings.ai_max_turns):
                 if time.monotonic() >= deadline:
                     raise InvestigationError(
                         "wall_clock_limit", "Investigation timed out"
@@ -368,22 +489,22 @@ async def request_report(
                     )
                     // 4,
                 )
-                if turn_input > settings.claude_max_input_tokens:
+                if turn_input > settings.ai_max_input_tokens:
                     raise InvestigationError(
                         "input_limit", "Investigation context exceeds input limit"
                     )
                 projected_cost = estimated_cost(
                     input_tokens + turn_input,
-                    output_tokens + settings.claude_max_output_tokens,
+                    output_tokens + settings.ai_max_output_tokens,
                     settings,
                 )
-                if projected_cost > settings.claude_max_cost_usd:
+                if projected_cost > settings.ai_max_cost_usd:
                     raise InvestigationError(
                         "cost_limit", "Next model request exceeds cost limit"
                     )
                 response = await anthropic_client.messages.create(
-                    model=settings.claude_model,
-                    max_tokens=settings.claude_max_output_tokens,
+                    model=settings.active_ai_model,
+                    max_tokens=settings.ai_max_output_tokens,
                     system=prompt,
                     messages=messages,
                     tools=TOOLS,
@@ -391,7 +512,7 @@ async def request_report(
                 input_tokens += int(response.usage.input_tokens)
                 output_tokens += int(response.usage.output_tokens)
                 cost = estimated_cost(input_tokens, output_tokens, settings)
-                if cost > settings.claude_max_cost_usd:
+                if cost > settings.ai_max_cost_usd:
                     raise InvestigationError(
                         "cost_limit", "Investigation reached cost limit"
                     )
@@ -404,7 +525,7 @@ async def request_report(
                     ]
                     if not text_blocks:
                         raise InvestigationError(
-                            "invalid_report", "Claude returned no report"
+                            "invalid_report", "AI provider returned no report"
                         )
                     report = report_from_text(
                         "\n".join(text_blocks),
@@ -424,7 +545,7 @@ async def request_report(
                 tool_results = []
                 for block in tool_blocks:
                     tool_calls += 1
-                    if tool_calls > settings.claude_max_tool_calls:
+                    if tool_calls > settings.ai_max_tool_calls:
                         raise InvestigationError(
                             "tool_call_limit", "Tool call limit reached"
                         )
@@ -473,7 +594,7 @@ async def request_report(
     except APIError as exc:
         raise InvestigationError(
             "provider_error",
-            "Claude provider request failed",
+            "AI provider request failed",
             evidence=collected,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
@@ -495,19 +616,20 @@ async def process_investigation(
             return
         investigation.status = "running"
         investigation.started_at = datetime.now(UTC)
-        investigation.model = settings.claude_model
+        investigation.provider = settings.ai_provider
+        investigation.model = settings.active_ai_model
         investigation.prompt_version = PROMPT_VERSION
         spent = await session.scalar(
             select(func.coalesce(func.sum(Investigation.estimated_cost_usd), 0)).where(
                 Investigation.incident_id == incident_id
             )
         )
-        remaining_budget = settings.claude_max_cost_usd - float(spent or 0)
+        remaining_budget = settings.ai_max_cost_usd - float(spent or 0)
         if remaining_budget <= 0:
             investigation.status = "failed"
             investigation.error_code = "cost_limit"
             investigation.summary = (
-                "This incident reached its configured Claude cost limit."
+                "This incident reached its configured AI cost limit."
             )
             investigation.completed_at = datetime.now(UTC)
             session.add(
@@ -522,9 +644,7 @@ async def process_investigation(
             )
             await session.commit()
             return
-        run_settings = settings.model_copy(
-            update={"claude_max_cost_usd": remaining_budget}
-        )
+        run_settings = settings.model_copy(update={"ai_max_cost_usd": remaining_budget})
         alerts = list(
             await session.scalars(select(Alert).where(Alert.incident_id == incident_id))
         )
@@ -559,17 +679,19 @@ async def process_investigation(
                 action="investigation.started",
                 details={
                     "investigation_id": str(investigation_id),
-                    "model": settings.claude_model,
+                    "provider": settings.ai_provider,
+                    "model": settings.active_ai_model,
                 },
             )
         )
         await session.commit()
 
-    evidence_tools = ReadOnlyEvidenceTools(settings)
+    evidence_tools = MCPToolManager(settings)
     try:
-        report, collected, input_tokens, output_tokens, cost = await request_report(
-            context, run_settings, evidence_tools
-        )
+        async with evidence_tools:
+            report, collected, input_tokens, output_tokens, cost = await request_report(
+                context, run_settings, evidence_tools
+            )
     except Exception as exc:
         code = exc.code if isinstance(exc, InvestigationError) else "provider_error"
         partial_evidence = exc.evidence if isinstance(exc, InvestigationError) else []
@@ -687,7 +809,8 @@ async def process_investigation(
                 else "investigation.report_rejected",
                 details={
                     "investigation_id": str(investigation_id),
-                    "model": settings.claude_model,
+                    "provider": settings.ai_provider,
+                    "model": settings.active_ai_model,
                     "prompt_version": PROMPT_VERSION,
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,
