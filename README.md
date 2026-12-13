@@ -7,6 +7,10 @@
 ![MCP](https://img.shields.io/badge/Tooling-MCP-6B7280)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
+**Support OpsPilot:**
+- [![Patreon](https://img.shields.io/badge/Patreon-Become%20a%20Patron-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/cw/ShouryaSood)
+- [![GitHub](https://img.shields.io/badge/GitHub-@shouryasood-181717?logo=github&logoColor=white)](https://github.com/shouryasood)
+
 **OpsPilot is an AI-assisted Site Reliability Engineering platform that
 investigates infrastructure incidents, correlates observability data and
 deployment history, produces evidence-backed root-cause hypotheses, and

@@ -9,12 +9,14 @@ export const Incidents: React.FC = () => {
     cluster: "all",
     severity: [],
     service: "all",
+    status: "",
   });
 
   const filteredIncidents = SEED_INCIDENTS.filter(incident => {
     return (
       (filters.severity.length === 0 || filters.severity.includes(incident.severity)) &&
-      (filters.service === "all" || incident.service === filters.service)
+      (filters.service === "all" || incident.service === filters.service) &&
+      (filters.status === "" || incident.status === filters.status)
     );
   });
 
@@ -31,3 +33,4 @@ export const Incidents: React.FC = () => {
     </div>
   );
 };
+

@@ -1,9 +1,16 @@
-import React from 'react';
-import { Bell, Search, User, Moon, Sun } from 'lucide-react';
+import React, { useState } from 'react';
+import { Bell, Search, User, Moon, Sun, X, ChevronRight } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
 export const TopBar: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  const notifications = [
+    { id: 1, title: 'Payment service high 5xx rate', time: '2m ago', severity: 'SEV1', read: false },
+    { id: 2, title: 'Deployment payment-service v2.1.0', time: '15m ago', severity: 'SEV3', read: true },
+    { id: 3, title: 'MCP Kubernetes server reconnected', time: '1h ago', severity: 'SEV4', read: true },
+  ];
 
   return (
     <header className="glass" style={{ padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -42,13 +49,13 @@ export const TopBar: React.FC = () => {
       {/* Actions */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <button
-          onClick={() => {
-            // TODO: Implement notifications
-            console.log('Notifications clicked');
-          }}
-          style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
+          onClick={() => setNotificationsOpen(!notificationsOpen)}
+          style={{ background: 'transparent', border: 'none', cursor: 'pointer', position: 'relative' }}
         >
           <Bell size={20} style={{ color: 'var(--text-secondary)' }} />
+          {notifications.some(n => !n.read) && (
+            <div style={{ position: 'absolute', top: '-4px', right: '-4px', width: '8px', height: '8px', background: 'var(--danger)', borderRadius: '50%', border: '2px solid var(--bg-color)' }} />
+          )}
         </button>
         <button
           onClick={toggleTheme}
@@ -65,6 +72,53 @@ export const TopBar: React.FC = () => {
           <span style={{ fontSize: '0.75rem', color: 'var(--text-primary)', fontWeight: 600 }}>SRE Operator</span>
         </div>
       </div>
+
+      {/* Notification Drawer */}
+      {notificationsOpen && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          width: '380px',
+          background: 'var(--bg-color)',
+          borderLeft: '1px solid var(--card-border)',
+          zIndex: 1000,
+          display: 'flex',
+          flexDirection: 'column',
+        }}>
+          <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--card-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>Notifications</h3>
+            <button onClick={() => setNotificationsOpen(false)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+              <X size={20} />
+            </button>
+          </div>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '16px 24px' }}>
+            {notifications.map((n) => (
+              <div key={n.id} style={{
+                display: 'flex',
+                gap: '12px',
+                padding: '12px',
+                borderRadius: '8px',
+                background: n.read ? 'transparent' : 'rgba(59, 130, 246, 0.05)',
+                cursor: 'pointer',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: n.severity === 'SEV1' ? 'var(--danger)' : n.severity === 'SEV2' ? 'var(--accent-secondary)' : n.severity === 'SEV3' ? 'var(--cat-observability)' : 'var(--success)' }} />
+                  <ChevronRight size={14} style={{ color: 'var(--text-muted)', opacity: 0.5 }} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)', marginBottom: '2px' }}>{n.title}</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>{n.time}</span>
+                    <span style={{ padding: '1px 6px', borderRadius: '4px', background: 'var(--glass-bg)', fontSize: '0.65rem', textTransform: 'uppercase' }}>{n.severity}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </header>
   );
 };

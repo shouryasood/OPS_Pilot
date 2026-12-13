@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SEED_INCIDENTS } from '../api/seedData';
+import { Clock, Filter, TrendingDown } from 'lucide-react';
 
 export const Remediation: React.FC = () => {
   const activeIncident = SEED_INCIDENTS[0];
@@ -30,26 +31,52 @@ export const Remediation: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
-        <div className="glass" style={{ padding: '16px' }}>
-          <h4 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '8px' }}>Approval Controls</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <button
-              onClick={handleApprove}
-              disabled={approvalStatus !== 'AWAITING_APPROVAL'}
-              style={{ padding: '8px', borderRadius: '8px', background: 'var(--success)', color: '#fff', border: 'none', cursor: approvalStatus === 'AWAITING_APPROVAL' ? 'pointer' : 'not-allowed' }}
-            >
-              Approve
-            </button>
-            <button
-              onClick={handleReject}
-              disabled={approvalStatus !== 'AWAITING_APPROVAL'}
-              style={{ padding: '8px', borderRadius: '8px', background: 'var(--cat-safety)', color: '#fff', border: 'none', cursor: approvalStatus === 'AWAITING_APPROVAL' ? 'pointer' : 'not-allowed' }}
-            >
-              Reject
-            </button>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+        {approvalStatus === 'AWAITING_APPROVAL' ? (
+          <>
+            <div className="glass" style={{ padding: '16px' }}>
+              <h4 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '8px' }}>Approval Controls</h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <button
+                  onClick={handleApprove}
+                  disabled={approvalStatus !== 'AWAITING_APPROVAL'}
+                  style={{ padding: '12px', borderRadius: '8px', background: approvalStatus === 'AWAITING_APPROVAL' ? 'var(--success)' : 'gray', color: '#fff', border: 'none', cursor: approvalStatus === 'AWAITING_APPROVAL' ? 'pointer' : 'not-allowed', fontWeight: 600 }}
+                >
+                  Approve
+                </button>
+                <button
+                  onClick={handleReject}
+                  disabled={approvalStatus !== 'AWAITING_APPROVAL'}
+                  style={{ padding: '12px', borderRadius: '8px', background: approvalStatus === 'AWAITING_APPROVAL' ? 'var(--cat-safety)' : 'gray', color: '#fff', border: 'none', cursor: approvalStatus === 'AWAITING_APPROVAL' ? 'pointer' : 'not-allowed', fontWeight: 600 }}
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+            <div className="glass" style={{ padding: '16px' }}>
+              <h4 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '8px' }}>Pending Incidents</h4>
+              <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+                {SEED_INCIDENTS.filter(inc => inc.status === 'AWAITING_APPROVAL').length} awaiting human approval
+              </div>
+              <div style={{ marginTop: '12px', display: 'flex', gap: '8px' }}>
+                <Filter size={14} style={{ color: 'var(--text-secondary)' }} />
+                <select style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--card-border)', background: 'transparent', color: 'var(--text-primary)', outline: 'none' }}>
+                  <option value="all">Filter by severity</option>
+                  <option value="SEV1">SEV1 - Critical</option>
+                  <option value="SEV2">SEV2 - High</option>
+                  <option value="SEV3">SEV3 - Medium</option>
+                  <option value="SEV4">SEV4 - Low</option>
+                </select>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div style={{ padding: '16px', background: approvalStatus === 'APPROVED' ? 'rgba(16, 185, 129, 0.05)' : 'rgba(211, 47, 47, 0.05)', borderRadius: '12px', border: `1px solid ${approvalStatus === 'APPROVED' ? 'var(--success)' : 'var(--cat-safety)'}20` }}>
+            <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', margin: 0 }}>
+              {approvalStatus === 'APPROVED' ? 'Remediation has been approved and is being executed.' : 'Remediation has been rejected.'}
+            </p>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

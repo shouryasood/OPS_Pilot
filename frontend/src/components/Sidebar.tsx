@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Activity,
@@ -38,18 +38,20 @@ const SidebarItem: React.FC<{
       padding: '10px 16px',
       borderRadius: '8px',
       marginBottom: '4px',
-      background: active ? 'var(--glass-bg-hover)' : 'transparent',
-      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+      background: active ? 'var(--accent-primary-light)' : 'transparent',
+      color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
       textDecoration: 'none',
+      borderLeft: active ? '4px solid var(--accent-primary)' : 'none',
     }}>
-      <Icon size={20} style={{ color: categoryColors[category] }} />
-      <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>{label}</span>
+      <Icon size={20} style={{ color: active ? 'var(--accent-primary)' : categoryColors[category] }} />
+      <span style={{ fontSize: '0.875rem', fontWeight: active ? 700 : 500 }}>{label}</span>
     </NavLink>
   );
 };
 
 export const Sidebar: React.FC = () => {
-  const currentPath = window.location.pathname;
+  const location = useLocation();
+  const currentPath = location.pathname;
 
   return (
     <nav className="glass"
@@ -64,6 +66,17 @@ export const Sidebar: React.FC = () => {
            borderRadius: '16px',
          }}>
       <div>
+        {/* Logo and Open Source Badge */}
+        <div className="logo-container" style={{ padding: '10px 0', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px' }}>
+          <div style={{ width: '32px', height: '32px', background: 'var(--accent-primary)', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '20px', height: '20px', background: 'white', borderRadius: '4px', transform: 'rotate(45deg)' }} />
+          </div>
+          <div>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>OPS PILOT</h2>
+            <span className="open-source-badge">OPEN-SOURCE</span>
+          </div>
+        </div>
+
         <h3 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
           NAVIGATION
         </h3>

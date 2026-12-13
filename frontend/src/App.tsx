@@ -6,6 +6,7 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { Overview } from './views/Overview.tsx';
 import { Incidents } from './views/Incidents';
+import { IncidentDetail } from './views/IncidentDetail';
 import { Investigations } from './views/Investigations';
 import { MCP } from './views/MCP';
 import { Remediation } from './views/Remediation';
@@ -28,6 +29,7 @@ export const App: React.FC = () => {
                 <Routes>
                   <Route path="/" element={<Overview />} />
                   <Route path="/incidents" element={<Incidents />} />
+                  <Route path="/incidents/:id" element={<IncidentDetail />} />
                   <Route path="/investigations" element={<Investigations />} />
                   <Route path="/mcp" element={<MCP />} />
                   <Route path="/remediation" element={<Remediation />} />
