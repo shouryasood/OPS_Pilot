@@ -47,6 +47,10 @@ app.add_middleware(
 app.include_router(incident_router)
 app.include_router(alertmanager_router)
 app.include_router(investigation_router)
+from app.remediation.router import router as remediation_router
+
+
+app.include_router(remediation_router)
 
 
 @app.middleware("http")

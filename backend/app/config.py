@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     mcp_github_token: str | None = Field(default=None, repr=False)
     mcp_github_api: str = "https://api.github.com"
 
+    remediation_enabled: bool = False
+    remediation_executor_timeout_seconds: int = Field(default=30, ge=5, le=300)
+    remediation_approval_expiry_minutes: int = Field(default=30, ge=1, le=1440)
+    remediation_allowed_namespaces: list[str] = Field(
+        default_factory=lambda: ["opspilot", "demo-app"]
+    )
+
     @field_validator("app_name", "environment")
     @classmethod
     def reject_blank_values(cls, value: str) -> str:
